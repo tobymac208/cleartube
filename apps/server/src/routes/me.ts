@@ -9,7 +9,7 @@ import {
   settingsSchema,
 } from "@cleartube/shared";
 import { hashPassword, verifyPassword } from "../auth/password";
-import { deleteUserSessions, SESSION_COOKIE } from "../auth/sessions";
+import { deleteUserSessions, SESSION_COOKIE, sessionIsLive } from "../auth/sessions";
 import {
   EMAIL_TOKEN_COOLDOWN_MS,
   issueEmailToken,
@@ -36,6 +36,19 @@ export function meRoutes(ctx: AppContext) {
   const { db, now } = ctx;
   const app = new Hono<AppEnv>();
   app.use("*", requireAuth(db, now));
+
+  /**
+   * After awaiting a (slow) password check, confirm nothing changed meanwhile: the
+   * password is still the one verified and this session wasn't revoked, e.g. by a
+   * password reset. Call synchronously, together with the action it guards.
+   */
+  function stillAuthorized(userId: number, verifiedHash: string, sessionToken: string): boolean {
+    const current = findUserRow(db, userId);
+    return (
+      current?.password_hash === verifiedHash && sessionIsLive(db, sessionToken, now().getTime())
+    );
+  }
+  const STALE = "Your account's sign-in details just changed. Please sign in again.";
 
   app.get("/interests", (c) => c.json({ topics: getUserTopics(db, c.get("userId")) }));
 
@@ -136,6 +149,11 @@ export function meRoutes(ctx: AppContext) {
       return jsonError(c, 403, "Incorrect password");
     }
     const newEmail = body.data.newEmail;
+    // Everything from here to issuing the token runs synchronously, so no other
+    // request can interleave between these checks and the issue.
+    if (!stillAuthorized(row.id, row.password_hash, c.get("sessionToken"))) {
+      return jsonError(c, 401, STALE);
+    }
     if (newEmail === row.email) return jsonError(c, 400, "That's already your email");
     if (findUserByEmail(db, newEmail)) {
       return jsonError(c, 409, "An account with that email already exists");
@@ -164,6 +182,9 @@ export function meRoutes(ctx: AppContext) {
     const row = findUserRow(db, c.get("userId"));
     if (!row || !(await verifyPassword(body.data.password, row.password_hash))) {
       return jsonError(c, 403, "Incorrect password");
+    }
+    if (!stillAuthorized(row.id, row.password_hash, c.get("sessionToken"))) {
+      return jsonError(c, 401, STALE);
     }
     db.prepare("DELETE FROM users WHERE id = ?").run(row.id); // cascades to all user data
     deleteCookie(c, SESSION_COOKIE, { path: "/" });

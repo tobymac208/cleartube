@@ -61,3 +61,12 @@ export function deleteUserSessions(db: Db, userId: number, keepToken?: string): 
     db.prepare("DELETE FROM sessions WHERE user_id = ?").run(userId);
   }
 }
+
+/** True if the session still exists and hasn't expired (no sliding renewal). */
+export function sessionIsLive(db: Db, token: string, now: number): boolean {
+  return (
+    db
+      .prepare("SELECT 1 FROM sessions WHERE token_hash = ? AND expires_at > ?")
+      .get(hashToken(token), now) !== undefined
+  );
+}
