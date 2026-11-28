@@ -4,6 +4,7 @@ import type { Config } from "../config";
 import type { RawVideo, VideoProvider } from "../content/types";
 import { openDb } from "../db";
 import { MemoryMailer } from "../mail/mailer";
+import { silentLogger } from "../logger";
 
 export const testConfig: Config = {
   port: 0,
@@ -11,6 +12,9 @@ export const testConfig: Config = {
   appOrigin: "http://localhost:5173",
   youtubeApiKey: undefined,
   contentCacheHours: 12,
+  youtubeDailyQuota: 10_000,
+  adminEmails: ["admin@example.com"],
+  logLevel: undefined,
   smtpUrl: undefined,
   mailFrom: "ClearTube <test@example.com>",
   isProduction: false,
@@ -65,7 +69,7 @@ export function makeTestApp(overrides: Partial<AppDeps> = {}) {
     now: () => clock,
     rng: () => 0.5,
     passwordParams: { N: 1024, r: 8, p: 1 },
-    log: () => {},
+    logger: silentLogger,
     ...overrides,
   });
 

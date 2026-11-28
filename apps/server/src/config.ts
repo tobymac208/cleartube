@@ -5,6 +5,11 @@ export interface Config {
   appOrigin: string;
   youtubeApiKey: string | undefined;
   contentCacheHours: number;
+  /** YouTube Data API units available per day (the default project quota is 10,000). */
+  youtubeDailyQuota: number;
+  /** Verified accounts with these emails can use the admin pages. */
+  adminEmails: string[];
+  logLevel: string | undefined;
   /** SMTP connection URL, e.g. smtps://user:pass@smtp.example.com:465. Unset: emails go to the log. */
   smtpUrl: string | undefined;
   /** From address for outgoing email. */
@@ -22,6 +27,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     appOrigin: env.APP_ORIGIN ?? "http://localhost:5173",
     youtubeApiKey: env.YOUTUBE_API_KEY || undefined,
     contentCacheHours: Number(env.CONTENT_CACHE_HOURS ?? 12),
+    youtubeDailyQuota: Number(env.YOUTUBE_DAILY_QUOTA ?? 10_000),
+    adminEmails: (env.ADMIN_EMAILS ?? "")
+      .split(",")
+      .map((e) => e.trim().toLowerCase())
+      .filter(Boolean),
+    logLevel: env.LOG_LEVEL,
     smtpUrl: env.SMTP_URL || undefined,
     mailFrom: env.MAIL_FROM ?? "ClearTube <no-reply@localhost>",
     isProduction,

@@ -42,16 +42,22 @@ interface VideosResponse {
  */
 export class YouTubeProvider implements VideoProvider {
   readonly name = "youtube";
+  /** search.list (100) + one videos.list (1). */
+  readonly costPerSearch = 101;
 
   constructor(
     private readonly apiKey: string,
     private readonly fetchFn: typeof fetch = fetch,
+    /** Called with the quota units each request costs. */
+    private readonly onUnits: (units: number) => void = () => {},
   ) {}
 
   private async get<T>(path: string, params: Record<string, string>): Promise<T> {
     const url = new URL(`${API}/${path}`);
     for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
     url.searchParams.set("key", this.apiKey);
+    // Quota is charged per request, whether or not it succeeds.
+    this.onUnits(path === "search" ? 100 : 1);
     const res = await this.fetchFn(url, { signal: AbortSignal.timeout(10_000) });
     if (!res.ok) {
       throw new Error(`YouTube ${path} failed: ${res.status} ${await res.text().catch(() => "")}`);

@@ -15,7 +15,7 @@ export function Logo() {
 }
 
 export function Layout() {
-  const { logout } = useAuth();
+  const { logout, user } = useAuth();
   const navigate = useNavigate();
   return (
     <div className="app">
@@ -27,6 +27,7 @@ export function Layout() {
           <NavLink to="/feed">Feed</NavLink>
           <NavLink to="/week">This week</NavLink>
           <NavLink to="/settings">Settings</NavLink>
+          {user?.isAdmin && <NavLink to="/admin">Admin</NavLink>}
           <button
             type="button"
             className="link-button"

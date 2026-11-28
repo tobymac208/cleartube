@@ -16,6 +16,8 @@ export interface RawVideo {
 
 export interface VideoProvider {
   readonly name: string;
+  /** Quota units one search costs, for providers with a quota. */
+  readonly costPerSearch?: number;
   /** Find short-form videos for a topic. `attempt` rotates through the topic's queries. */
   search(topic: Topic, attempt: number): Promise<RawVideo[]>;
 }

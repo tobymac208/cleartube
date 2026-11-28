@@ -106,6 +106,26 @@ const MIGRATIONS: string[] = [
   );
   CREATE INDEX reports_video ON reports(video_id);
   `,
+  // 4: operations & moderation (Phase 9)
+  `
+  CREATE TABLE video_moderation (
+    video_id TEXT PRIMARY KEY,
+    status TEXT NOT NULL CHECK (status IN ('removed', 'allowed')),
+    decided_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    decided_at INTEGER NOT NULL
+  );
+
+  CREATE TABLE filter_terms (
+    term TEXT PRIMARY KEY,
+    added_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at INTEGER NOT NULL
+  );
+
+  CREATE TABLE youtube_quota (
+    day TEXT PRIMARY KEY,
+    units INTEGER NOT NULL
+  );
+  `,
 ];
 
 export type Db = DatabaseSync;

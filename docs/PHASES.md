@@ -234,14 +234,26 @@ in Phase 9.
 a volume); CD publishes to GHCR only after CI passes on `main`, then calls a
 deploy webhook and verifies `/api/health`; Dependabot.
 
+**Done (stage 1, operations & moderation):**
+
+- Structured JSON logs (`LOG_LEVEL`), one line per API request with a request
+  ID (also returned as `X-Request-Id`), duration and status. Paths only: query
+  strings, bodies, cookies and email addresses are never logged.
+- YouTube quota tracking per Pacific-time quota day; content refreshes stop
+  before exceeding `YOUTUBE_DAILY_QUOTA` and cached content keeps being served.
+- Admin pages for verified accounts listed in `ADMIN_EMAILS`: today's quota and
+  counts, a review queue of reported reels (reasons and notes) where each can
+  be removed for everyone or allowed despite reports, and global filter terms,
+  applied when serving so removing one is fully reversible.
+- Exit criteria (`apps/server/src/routes/admin.test.ts`,
+  `apps/server/src/logger.test.ts`, `apps/web/src/admin.test.tsx`).
+
 **Next:**
 
 - Playwright end-to-end tests (sign up → onboard → watch → limit) in CI.
 - Postgres (and Redis for rate limiting) for running more than one instance.
-- Structured logging, error tracking and uptime alerts; YouTube quota
-  monitoring.
+- Error tracking and uptime alerts.
 - Background content refresh job instead of refreshing on request.
-- Admin review queue for reported reels, feeding back into the filter lists.
 - Passkeys (WebAuthn) as a passwordless sign-in option.
 - Accessibility audit (WCAG 2.2 AA) and a PWA/mobile shell.
 - YouTube API Services compliance review before requesting more quota.

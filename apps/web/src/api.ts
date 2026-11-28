@@ -1,4 +1,5 @@
 import type {
+  AdminStats,
   ChangeEmailInput,
   ChangePasswordInput,
   DailyStatus,
@@ -7,6 +8,7 @@ import type {
   InterestsInput,
   LoginInput,
   RegisterInput,
+  ReportedReel,
   ReportInput,
   ResetPasswordInput,
   SettingsInput,
@@ -75,4 +77,19 @@ export const api = {
   today: () => request<TodaySummary>("GET", "/feed/today"),
   report: (input: ReportInput) => request<void>("POST", "/feed/reports", input),
   week: () => request<WeekSummary>("GET", "/feed/week"),
+
+  admin: {
+    stats: () => request<AdminStats>("GET", "/admin/stats"),
+    reports: () =>
+      request<{ reports: ReportedReel[] }>("GET", "/admin/reports").then((r) => r.reports),
+    decide: (videoId: string, decision: "removed" | "allowed") =>
+      request<void>("POST", `/admin/reports/${encodeURIComponent(videoId)}`, { decision }),
+    terms: () =>
+      request<{ terms: { term: string }[] }>("GET", "/admin/terms").then((r) =>
+        r.terms.map((t) => t.term),
+      ),
+    addTerm: (term: string) => request<void>("POST", "/admin/terms", { term }),
+    removeTerm: (term: string) =>
+      request<void>("DELETE", `/admin/terms/${encodeURIComponent(term)}`),
+  },
 };

@@ -589,3 +589,40 @@ label.radio input {
 .inline-form input {
   flex: 1;
 }
+
+/* Admin */
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: 1rem;
+  margin: 0;
+  width: 100%;
+}
+.stats dt {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.stats dd {
+  margin: 0;
+  font-size: 1.3rem;
+  font-weight: 600;
+}
+.report-queue {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  display: grid;
+  gap: 1rem;
+}
+.report-queue > li {
+  border-top: 1px solid var(--border);
+  padding-top: 0.9rem;
+}
+.report-queue p {
+  margin-bottom: 0.4rem;
+}
+.notes {
+  margin: 0 0 0.6rem;
+  padding-left: 1.1rem;
+}

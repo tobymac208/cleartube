@@ -6,7 +6,9 @@ import type { ApiError } from "@cleartube/shared";
 import { SESSION_COOKIE, validateSession } from "./auth/sessions";
 import type { Db } from "./db";
 
-export type AppEnv = { Variables: { userId: number; sessionToken: string } };
+export type AppEnv = {
+  Variables: { userId: number; sessionToken: string; requestId: string };
+};
 
 export function jsonError(
   c: Context,

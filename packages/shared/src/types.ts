@@ -5,6 +5,8 @@ export interface User {
   id: number;
   email: string;
   emailVerified: boolean;
+  /** Can use the admin pages (moderation, filter terms, quota). */
+  isAdmin: boolean;
   /** A new address awaiting confirmation from its inbox, if an email change is in progress. */
   pendingEmail: string | null;
   displayName: string;
@@ -69,4 +71,22 @@ export interface TodaySummary extends DailyStatus {
 export interface ApiError {
   error: string;
   details?: unknown;
+}
+
+export interface AdminStats {
+  quota: { used: number; budget: number; source: string };
+  users: number;
+  videos: number;
+  openReports: number;
+}
+
+export interface ReportedReel {
+  videoId: string;
+  count: number;
+  lastReportedAt: number;
+  title: string | null;
+  channelTitle: string | null;
+  topicId: string | null;
+  reasons: { reason: string; n: number }[];
+  notes: string[];
 }

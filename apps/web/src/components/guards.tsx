@@ -25,6 +25,13 @@ export function RequireTopics() {
   return <Outlet />;
 }
 
+/** Admin pages: others are sent back to their feed. */
+export function RequireAdmin() {
+  const { user } = useAuth();
+  if (!user?.isAdmin) return <Navigate to="/feed" replace />;
+  return <Outlet />;
+}
+
 /** Sign-in and sign-up pages: skip them when already signed in. */
 export function PublicOnly() {
   const { user } = useAuth();

@@ -55,6 +55,18 @@ export function effectiveDailyLimit(db: Db, row: UserRow, today: string): number
   return row.daily_limit;
 }
 
+let adminEmails: ReadonlySet<string> = new Set();
+
+/** Set which emails are admins (from ADMIN_EMAILS). Called once at startup. */
+export function configureAdmins(emails: readonly string[]): void {
+  adminEmails = new Set(emails.map((e) => e.toLowerCase()));
+}
+
+/** Admin rights need a listed email that the account has verified. */
+export function isAdmin(row: UserRow): boolean {
+  return row.email_verified_at !== null && adminEmails.has(row.email.toLowerCase());
+}
+
 export function quietHoursOf(row: UserRow): QuietHours | null {
   return row.quiet_start && row.quiet_end ? { start: row.quiet_start, end: row.quiet_end } : null;
 }
@@ -69,6 +81,7 @@ export function toUser(db: Db, row: UserRow, now: Date): User {
     id: row.id,
     email: row.email,
     emailVerified: row.email_verified_at !== null,
+    isAdmin: isAdmin(row),
     pendingEmail: pendingEmailChange(db, row.id, now.getTime()),
     displayName: row.display_name,
     timezone: row.timezone,
