@@ -1,22 +1,17 @@
-import { createHash, randomBytes } from "node:crypto";
 import type { Db } from "../db";
+import { hashToken, newToken } from "./tokens";
 
 export const SESSION_COOKIE = "ct_session";
 export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 /** Sessions are extended on use once less than this much time remains. */
 const RENEW_WHEN_REMAINING_MS = 15 * 24 * 60 * 60 * 1000;
 
-/** Only the SHA-256 of a token is stored, so a leaked database can't be used to log in. */
-function hashToken(token: string): string {
-  return createHash("sha256").update(token).digest("hex");
-}
-
 export function createSession(
   db: Db,
   userId: number,
   now: number,
 ): { token: string; expiresAt: number } {
-  const token = randomBytes(32).toString("base64url");
+  const token = newToken();
   const expiresAt = now + SESSION_TTL_MS;
   db.prepare(
     "INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
@@ -53,4 +48,16 @@ export function deleteSession(db: Db, token: string): void {
 
 export function deleteExpiredSessions(db: Db, now: number): void {
   db.prepare("DELETE FROM sessions WHERE expires_at <= ?").run(now);
+}
+
+/** Revoke every session for a user, optionally keeping the one making the request. */
+export function deleteUserSessions(db: Db, userId: number, keepToken?: string): void {
+  if (keepToken) {
+    db.prepare("DELETE FROM sessions WHERE user_id = ? AND token_hash != ?").run(
+      userId,
+      hashToken(keepToken),
+    );
+  } else {
+    db.prepare("DELETE FROM sessions WHERE user_id = ?").run(userId);
+  }
 }

@@ -1,5 +1,6 @@
 import { NavLink, Outlet, useNavigate } from "react-router";
 import { useAuth } from "../auth";
+import { VerifyBanner } from "./VerifyBanner";
 
 export function Logo() {
   return (
@@ -34,6 +35,7 @@ export function Layout() {
           </button>
         </nav>
       </header>
+      <VerifyBanner />
       <main className="content">
         <Outlet />
       </main>

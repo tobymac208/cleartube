@@ -1,12 +1,25 @@
 import { Hono } from "hono";
 import { deleteCookie } from "hono/cookie";
-import { dayKey, deleteAccountSchema, interestsSchema, settingsSchema } from "@cleartube/shared";
-import { verifyPassword } from "../auth/password";
-import { SESSION_COOKIE } from "../auth/sessions";
+import {
+  changeEmailSchema,
+  changePasswordSchema,
+  dayKey,
+  deleteAccountSchema,
+  interestsSchema,
+  settingsSchema,
+} from "@cleartube/shared";
+import { hashPassword, verifyPassword } from "../auth/password";
+import { deleteUserSessions, SESSION_COOKIE } from "../auth/sessions";
+import { issueEmailToken } from "../auth/tokens";
 import type { AppContext } from "../app";
 import { transaction } from "../db";
 import { jsonError, parseBody, requireAuth, type AppEnv } from "../http";
-import { effectiveDailyLimit, findUserRow, getUserTopics, toUser } from "../users";
+import {
+  confirmEmailChangeMessage,
+  emailChangeRequestedNotice,
+  passwordChangedNotice,
+} from "../mail/templates";
+import { effectiveDailyLimit, findUserByEmail, findUserRow, getUserTopics, toUser } from "../users";
 
 function nextDay(day: string): string {
   const d = new Date(`${day}T00:00:00Z`);
@@ -14,7 +27,8 @@ function nextDay(day: string): string {
   return d.toISOString().slice(0, 10);
 }
 
-export function meRoutes({ db, now }: AppContext) {
+export function meRoutes(ctx: AppContext) {
+  const { db, now } = ctx;
   const app = new Hono<AppEnv>();
   app.use("*", requireAuth(db, now));
 
@@ -72,6 +86,57 @@ export function meRoutes({ db, now }: AppContext) {
       }
     });
     return c.json({ user: toUser(db, findUserRow(db, userId)!, now()) });
+  });
+
+  /** Change password. Every other device is signed out; this one stays signed in. */
+  app.post("/password", async (c) => {
+    const body = await parseBody(c, changePasswordSchema);
+    if (!body.ok) return body.response;
+    const row = findUserRow(db, c.get("userId"))!;
+    if (!(await verifyPassword(body.data.currentPassword, row.password_hash))) {
+      return jsonError(c, 403, "Your current password is incorrect");
+    }
+    const hash = await hashPassword(body.data.newPassword, ctx.passwordParams);
+    transaction(db, () => {
+      db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(hash, row.id);
+      // Any outstanding reset link was requested for the old password; void it.
+      db.prepare(
+        "DELETE FROM email_tokens WHERE user_id = ? AND purpose = 'reset_password' AND used_at IS NULL",
+      ).run(row.id);
+      deleteUserSessions(db, row.id, c.get("sessionToken"));
+    });
+    ctx.sendMail(passwordChangedNotice(row.email));
+    return c.body(null, 204);
+  });
+
+  /**
+   * Start an email change. Nothing changes until the new address confirms via its
+   * emailed link; the current address is told, in case this isn't the owner.
+   */
+  app.post("/email", async (c) => {
+    const body = await parseBody(c, changeEmailSchema);
+    if (!body.ok) return body.response;
+    const row = findUserRow(db, c.get("userId"))!;
+    if (!(await verifyPassword(body.data.password, row.password_hash))) {
+      return jsonError(c, 403, "Incorrect password");
+    }
+    const newEmail = body.data.newEmail;
+    if (newEmail === row.email) return jsonError(c, 400, "That's already your email");
+    if (findUserByEmail(db, newEmail)) {
+      return jsonError(c, 409, "An account with that email already exists");
+    }
+    const token = issueEmailToken(db, row.id, "change_email", now().getTime(), newEmail);
+    ctx.sendMail(confirmEmailChangeMessage(newEmail, ctx.appUrl("/verify-email", { token })));
+    ctx.sendMail(emailChangeRequestedNotice(row.email, newEmail));
+    return c.json({ user: toUser(db, row, now()) }, 202);
+  });
+
+  /** Cancel a pending email change. */
+  app.delete("/email/pending", (c) => {
+    db.prepare(
+      "DELETE FROM email_tokens WHERE user_id = ? AND purpose = 'change_email' AND used_at IS NULL",
+    ).run(c.get("userId"));
+    return c.json({ user: toUser(db, findUserRow(db, c.get("userId"))!, now()) });
   });
 
   /** Permanently delete the account and all its data. Requires the password. */

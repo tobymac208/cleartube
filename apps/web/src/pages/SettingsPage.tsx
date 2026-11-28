@@ -1,6 +1,13 @@
-import { DAILY_LIMIT_MAX, DAILY_LIMIT_MIN, type TopicId } from "@cleartube/shared";
+import {
+  changeEmailSchema,
+  changePasswordSchema,
+  DAILY_LIMIT_MAX,
+  DAILY_LIMIT_MIN,
+  type TopicId,
+} from "@cleartube/shared";
 import { useMemo, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router";
+import { Field } from "../components/Field";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { TopicPicker } from "../components/TopicPicker";
@@ -52,6 +59,9 @@ export function SettingsPage() {
       <InterestsSection initial={user.topics} />
       <LimitSection />
       <ProfileSection />
+      <EmailSection />
+      <PasswordSection />
+      <SessionsSection />
       <DangerSection />
     </section>
   );
@@ -165,10 +175,6 @@ function ProfileSection() {
         <input name="displayName" defaultValue={user!.displayName} maxLength={50} required />
       </label>
       <label>
-        Email
-        <input value={user!.email} disabled readOnly />
-      </label>
-      <label>
         Time zone <span className="muted small">(your daily limit resets at local midnight)</span>
         <select name="timezone" defaultValue={user!.timezone}>
           {zones.map((z) => (
@@ -183,6 +189,181 @@ function ProfileSection() {
       </button>
       <Status {...saver} />
     </form>
+  );
+}
+
+/** Map zod issues to { fieldName: firstMessage }. */
+function fieldErrors(issues: { path: PropertyKey[]; message: string }[]): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const issue of issues) out[String(issue.path[0])] ??= issue.message;
+  return out;
+}
+
+function EmailSection() {
+  const { user, setUser } = useAuth();
+  const saver = useSaver();
+  const [errors, setErrors] = useState<Record<string, string>>({});
+
+  function onSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const data = new FormData(form);
+    const parsed = changeEmailSchema.safeParse({
+      newEmail: String(data.get("newEmail")),
+      password: String(data.get("emailPassword")),
+    });
+    if (!parsed.success) {
+      const errs = fieldErrors(parsed.error.issues);
+      setErrors({ newEmail: errs.newEmail ?? "", emailPassword: errs.password ?? "" });
+      return;
+    }
+    setErrors({});
+    void saver.run(async () => {
+      setUser(await api.changeEmail(parsed.data));
+      form.reset();
+    }, `We sent a confirmation link to ${parsed.data.newEmail}.`);
+  }
+
+  return (
+    <div className="card">
+      <h2>Email</h2>
+      <p>
+        {user!.email}{" "}
+        <span className={`badge ${user!.emailVerified ? "subtle" : ""}`}>
+          {user!.emailVerified ? "Confirmed" : "Not confirmed"}
+        </span>
+      </p>
+      {user!.pendingEmail && (
+        <p className="muted small">
+          Waiting for <strong>{user!.pendingEmail}</strong> to be confirmed from its inbox.{" "}
+          <button
+            type="button"
+            className="link-button"
+            onClick={() =>
+              void saver.run(
+                async () => setUser(await api.cancelEmailChange()),
+                "Email change cancelled.",
+              )
+            }
+          >
+            Cancel
+          </button>
+        </p>
+      )}
+      <form onSubmit={onSubmit} noValidate className="stack">
+        <Field
+          name="newEmail"
+          label="New email"
+          type="email"
+          autoComplete="email"
+          error={errors.newEmail || undefined}
+        />
+        <Field
+          name="emailPassword"
+          label="Current password"
+          type="password"
+          autoComplete="current-password"
+          error={errors.emailPassword || undefined}
+        />
+        <button type="submit" disabled={saver.busy}>
+          Change email
+        </button>
+      </form>
+      <Status {...saver} />
+    </div>
+  );
+}
+
+function PasswordSection() {
+  const saver = useSaver();
+  const [errors, setErrors] = useState<Record<string, string>>({});
+
+  function onSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const data = new FormData(form);
+    const input = {
+      currentPassword: String(data.get("currentPassword")),
+      newPassword: String(data.get("newPassword")),
+    };
+    const parsed = changePasswordSchema.safeParse(input);
+    if (!parsed.success) {
+      setErrors(fieldErrors(parsed.error.issues));
+      return;
+    }
+    if (input.newPassword !== String(data.get("confirmPassword"))) {
+      setErrors({ confirmPassword: "Passwords don't match" });
+      return;
+    }
+    setErrors({});
+    void saver.run(async () => {
+      await api.changePassword(parsed.data);
+      form.reset();
+    }, "Password changed. Other devices have been signed out.");
+  }
+
+  return (
+    <form className="card" onSubmit={onSubmit} noValidate>
+      <h2>Password</h2>
+      <Field
+        name="currentPassword"
+        label="Current password"
+        type="password"
+        autoComplete="current-password"
+        error={errors.currentPassword}
+      />
+      <Field
+        name="newPassword"
+        label="New password"
+        type="password"
+        autoComplete="new-password"
+        hint="At least 10 characters."
+        error={errors.newPassword}
+      />
+      <Field
+        name="confirmPassword"
+        label="Confirm new password"
+        type="password"
+        autoComplete="new-password"
+        error={errors.confirmPassword}
+      />
+      <button type="submit" disabled={saver.busy}>
+        Change password
+      </button>
+      <Status {...saver} />
+    </form>
+  );
+}
+
+function SessionsSection() {
+  const { setUser } = useAuth();
+  const navigate = useNavigate();
+  const saver = useSaver();
+  return (
+    <div className="card">
+      <h2>Devices</h2>
+      <p className="muted small">
+        Signed in somewhere you shouldn&apos;t be? This signs you out on every device, including
+        this one.
+      </p>
+      <button
+        type="button"
+        disabled={saver.busy}
+        onClick={() =>
+          void saver.run(async () => {
+            await api.logoutAll();
+            setUser(null);
+            void navigate("/login", {
+              replace: true,
+              state: { notice: "Signed out on all devices." },
+            });
+          }, "Signed out everywhere.")
+        }
+      >
+        Sign out everywhere
+      </button>
+      <Status {...saver} />
+    </div>
   );
 }
 

@@ -8,6 +8,7 @@ export function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const [error, setError] = useState<string | null>(null);
+  const notice = (location.state as { notice?: string } | null)?.notice;
   const [busy, setBusy] = useState(false);
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
@@ -30,6 +31,11 @@ export function LoginPage() {
       <form className="card auth-card" onSubmit={(e) => void onSubmit(e)} noValidate>
         <Logo />
         <h1>Welcome back</h1>
+        {notice && (
+          <p role="status" className="success small">
+            {notice}
+          </p>
+        )}
         <label>
           Email
           <input name="email" type="email" autoComplete="email" required autoFocus />
@@ -46,6 +52,9 @@ export function LoginPage() {
         <button type="submit" className="primary" disabled={busy}>
           {busy ? "Signing in…" : "Sign in"}
         </button>
+        <p className="muted small">
+          <Link to="/forgot-password">Forgot your password?</Link>
+        </p>
         <p className="muted small">
           New here? <Link to="/register">Create an account</Link>
         </p>

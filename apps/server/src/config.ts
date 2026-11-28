@@ -5,6 +5,10 @@ export interface Config {
   appOrigin: string;
   youtubeApiKey: string | undefined;
   contentCacheHours: number;
+  /** SMTP connection URL, e.g. smtps://user:pass@smtp.example.com:465. Unset: emails go to the log. */
+  smtpUrl: string | undefined;
+  /** From address for outgoing email. */
+  mailFrom: string;
   isProduction: boolean;
   /** Directory of the built web app to serve, if any (production single-container mode). */
   webDistPath: string | undefined;
@@ -18,6 +22,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     appOrigin: env.APP_ORIGIN ?? "http://localhost:5173",
     youtubeApiKey: env.YOUTUBE_API_KEY || undefined,
     contentCacheHours: Number(env.CONTENT_CACHE_HOURS ?? 12),
+    smtpUrl: env.SMTP_URL || undefined,
+    mailFrom: env.MAIL_FROM ?? "ClearTube <no-reply@localhost>",
     isProduction,
     webDistPath: env.WEB_DIST_PATH || undefined,
   };

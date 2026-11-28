@@ -3,6 +3,7 @@ import { createApp, type AppDeps } from "../app";
 import type { Config } from "../config";
 import type { RawVideo, VideoProvider } from "../content/types";
 import { openDb } from "../db";
+import { MemoryMailer } from "../mail/mailer";
 
 export const testConfig: Config = {
   port: 0,
@@ -10,6 +11,8 @@ export const testConfig: Config = {
   appOrigin: "http://localhost:5173",
   youtubeApiKey: undefined,
   contentCacheHours: 12,
+  smtpUrl: undefined,
+  mailFrom: "ClearTube <test@example.com>",
   isProduction: false,
   webDistPath: undefined,
 };
@@ -53,10 +56,12 @@ export function makeTestApp(overrides: Partial<AppDeps> = {}) {
   let clock = new Date("2026-06-01T12:00:00Z");
   const db = openDb(":memory:");
   const provider = (overrides.provider as FakeProvider | undefined) ?? new FakeProvider();
+  const mailer = new MemoryMailer();
   const app = createApp({
     db,
     config: testConfig,
     provider,
+    mailer,
     now: () => clock,
     rng: () => 0.5,
     passwordParams: { N: 1024, r: 8, p: 1 },
@@ -99,6 +104,7 @@ export function makeTestApp(overrides: Partial<AppDeps> = {}) {
     app,
     db,
     provider,
+    mailer,
     request,
     setClock: (d: Date) => (clock = d),
     clearCookies: () => (cookie = ""),

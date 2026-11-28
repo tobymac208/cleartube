@@ -5,6 +5,7 @@ import { loadConfig } from "./config";
 import { DemoProvider } from "./content/demo";
 import { YouTubeProvider } from "./content/youtube";
 import { openDb } from "./db";
+import { ConsoleMailer, SmtpMailer } from "./mail/mailer";
 
 const config = loadConfig();
 const db = openDb(config.databasePath);
@@ -16,7 +17,16 @@ if (!config.youtubeApiKey) {
   console.warn("YOUTUBE_API_KEY is not set: serving built-in demo content.");
 }
 
-const app = createApp({ db, config, provider });
+const mailer = config.smtpUrl
+  ? new SmtpMailer(config.smtpUrl, config.mailFrom)
+  : new ConsoleMailer();
+if (!config.smtpUrl) {
+  const msg = "SMTP_URL is not set: emails (verification, password reset) are printed to this log.";
+  if (config.isProduction) console.error(`WARNING: ${msg} Account recovery won't reach users.`);
+  else console.warn(msg);
+}
+
+const app = createApp({ db, config, provider, mailer });
 
 const cleanup = setInterval(() => deleteExpiredSessions(db, Date.now()), 60 * 60 * 1000);
 cleanup.unref();

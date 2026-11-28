@@ -1,10 +1,13 @@
 import type {
+  ChangeEmailInput,
+  ChangePasswordInput,
   DailyStatus,
   FeedbackInput,
   FeedResponse,
   InterestsInput,
   LoginInput,
   RegisterInput,
+  ResetPasswordInput,
   SettingsInput,
   TodaySummary,
   User,
@@ -43,6 +46,20 @@ export const api = {
   register: (input: RegisterInput) =>
     request<{ user: User }>("POST", "/auth/register", input).then((r) => r.user),
   logout: () => request<void>("POST", "/auth/logout"),
+  logoutAll: () => request<void>("POST", "/auth/logout-all"),
+
+  forgotPassword: (email: string) =>
+    request<{ message: string }>("POST", "/auth/password/forgot", { email }),
+  resetPassword: (input: ResetPasswordInput) =>
+    request<void>("POST", "/auth/password/reset", input),
+  confirmEmail: (token: string) =>
+    request<{ user: User }>("POST", "/auth/email/confirm", { token }).then((r) => r.user),
+  resendVerification: () => request<void>("POST", "/auth/email/verify/resend"),
+  changePassword: (input: ChangePasswordInput) => request<void>("POST", "/me/password", input),
+  changeEmail: (input: ChangeEmailInput) =>
+    request<{ user: User }>("POST", "/me/email", input).then((r) => r.user),
+  cancelEmailChange: () =>
+    request<{ user: User }>("DELETE", "/me/email/pending").then((r) => r.user),
 
   setInterests: (input: InterestsInput) =>
     request<{ user: User }>("PUT", "/me/interests", input).then((r) => r.user),

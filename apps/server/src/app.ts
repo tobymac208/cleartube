@@ -9,8 +9,10 @@ import type { Config } from "./config";
 import { Catalog } from "./content/catalog";
 import type { VideoProvider } from "./content/types";
 import type { Db } from "./db";
+import type { Mailer, MailMessage } from "./mail/mailer";
 import { FeedService } from "./feed/service";
 import { jsonError, type AppEnv } from "./http";
+import { accountRoutes } from "./routes/account";
 import { authRoutes } from "./routes/auth";
 import { feedRoutes } from "./routes/feed";
 import { meRoutes } from "./routes/me";
@@ -19,6 +21,7 @@ export interface AppDeps {
   db: Db;
   config: Config;
   provider: VideoProvider;
+  mailer: Mailer;
   now?: () => Date;
   rng?: () => number;
   /** Override scrypt cost (tests use cheap parameters). */
@@ -32,6 +35,13 @@ export interface AppContext extends AppDeps {
   now: () => Date;
   catalog: Catalog;
   feed: FeedService;
+  /**
+   * Send an email without waiting for it. Responses never depend on delivery, so
+   * timing can't reveal whether an address has an account.
+   */
+  sendMail(message: MailMessage): void;
+  /** An absolute link into the web app. */
+  appUrl(path: string, params?: Record<string, string>): string;
 }
 
 export function createApp(deps: AppDeps) {
@@ -47,6 +57,14 @@ export function createApp(deps: AppDeps) {
     now,
     catalog,
     feed: new FeedService(deps.db, catalog, now, deps.rng),
+    sendMail: (message) => {
+      deps.mailer.send(message).catch((err: unknown) => log(`email to ${message.to} failed`, err));
+    },
+    appUrl: (path, params = {}) => {
+      const url = new URL(path, deps.config.appOrigin);
+      for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
+      return url.toString();
+    },
   };
 
   const app = new Hono<AppEnv>();
@@ -77,6 +95,7 @@ export function createApp(deps: AppDeps) {
     c.json({ topics: TOPICS.map(({ id, label, emoji }) => ({ id, label, emoji })) }),
   );
   app.route("/api/auth", authRoutes(ctx));
+  app.route("/api/auth", accountRoutes(ctx));
   app.route("/api/me", meRoutes(ctx));
   app.route("/api/feed", feedRoutes(ctx));
   app.all("/api/*", (c) => jsonError(c, 404, "Not found"));

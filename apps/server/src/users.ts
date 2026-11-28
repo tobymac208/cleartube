@@ -1,10 +1,12 @@
 import { dayKey, isTopicId, type TopicId, type User } from "@cleartube/shared";
+import { pendingEmailChange } from "./auth/tokens";
 import type { Db } from "./db";
 
 interface UserRow {
   id: number;
   email: string;
   password_hash: string;
+  email_verified_at: string | null;
   display_name: string;
   timezone: string;
   daily_limit: number;
@@ -54,6 +56,8 @@ export function toUser(db: Db, row: UserRow, now: Date): User {
   return {
     id: row.id,
     email: row.email,
+    emailVerified: row.email_verified_at !== null,
+    pendingEmail: pendingEmailChange(db, row.id, now.getTime()),
     displayName: row.display_name,
     timezone: row.timezone,
     dailyLimit: limit,

@@ -7,6 +7,8 @@ import { AuthProvider } from "../auth";
 export const testUser: User = {
   id: 1,
   email: "ada@example.com",
+  emailVerified: true,
+  pendingEmail: null,
   displayName: "Ada",
   timezone: "UTC",
   dailyLimit: 50,

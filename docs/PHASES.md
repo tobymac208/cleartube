@@ -12,7 +12,7 @@ criteria run in CI. Later phases build on earlier ones and never weaken them.
 | 4   | Content pipeline & wellbeing filter | ✅ Done        |
 | 5   | Feed, player & daily limit          | ✅ Done        |
 | 6   | Personalisation from feedback       | 🟡 Basic       |
-| 7   | Account recovery & verification     | ⬜ Not started |
+| 7   | Account recovery & verification     | ✅ Done        |
 | 8   | Wellbeing & transparency features   | 🟡 Partial     |
 | 9   | Production hardening & scale        | 🟡 Partial     |
 
@@ -60,8 +60,8 @@ posts rejected; every protected route returns 401 without a session; account
 deletion removes all rows. Web guards (`apps/web/src/App.test.tsx`): signed-out
 visitors go to login, signed-in visitors skip it.
 
-**Deferred to Phase 7:** email verification and password reset, which need an
-email provider.
+Email verification, password reset and the rest of the recovery surface were
+completed in Phase 7.
 
 ## Phase 3: Interests & onboarding ✅
 
@@ -144,19 +144,50 @@ vote replaces it rather than stacking.
   like-to-view ratios from the API.
 - Exit criteria: deterministic ranking tests for each new signal.
 
-## Phase 7: Account recovery & verification ⬜
+## Phase 7: Account recovery & verification ✅
 
-Finishes the auth surface left open in Phase 2. Needs an email provider (for
-example Postmark, Resend or SES).
+**Goal:** finish the auth surface, so a person can always prove who they are
+and get back into their account.
 
-- Email verification on sign-up.
-- Password reset with single-use, short-lived, hashed tokens; all sessions
-  revoked on reset.
-- Change password and change email (with re-verification).
-- "Sign out everywhere".
-- Optional: passkeys (WebAuthn) as a passwordless sign-in.
-- Exit criteria: token expiry, single use, session revocation, and no account
-  enumeration through the reset form.
+- **Email delivery** over SMTP (`SMTP_URL`), so any provider works: Postmark,
+  Resend, SES, Mailgun. Without it, emails and their links are printed to the
+  server log, so development needs no account. Sending never blocks a response.
+- **One-time email tokens:** 256-bit random, stored only as SHA-256, bound to
+  one purpose, single-use (consumed atomically with the change they allow), and
+  short-lived: 1 hour for password reset, 24 hours for verification and email
+  change. Issuing a new link voids the previous one, and links can't be
+  re-requested more than once a minute.
+- **Email verification:** a link is sent on sign-up. Unverified accounts can
+  use the app but see a banner with a "Resend link" button. Confirming takes a
+  button press, so email security scanners that open links can't use them up.
+- **Password reset:** "Forgot password" always gives the same answer and sends
+  in the background, so neither the response nor its timing reveals whether an
+  account exists. A reset signs out every session, voids other reset links, and
+  marks the email verified.
+- **Change password** (current password required): other devices are signed
+  out, this one stays signed in, outstanding reset links are voided, and a
+  notice is emailed.
+- **Change email** (password required): nothing changes until the new address
+  confirms from its inbox; the old address is told about the request. A pending
+  change can be cancelled, and confirming fails if the address was taken in the
+  meantime.
+- **Sign out everywhere** revokes every session.
+- Tokens are removed from the address bar as soon as a page reads them, and
+  `Referrer-Policy: no-referrer` stops them leaking to other sites.
+
+**Exit criteria (`apps/server/src/routes/account.test.ts`,
+`apps/web/src/account.test.tsx`):** verification links work once, expire, work
+when signed out, and only the newest works; raw tokens are never stored; reset
+answers identically for known and unknown emails and only mails real accounts;
+reset tokens are single-use, expire after an hour, revoke all sessions, and
+can't be swapped for other token types; failed validation doesn't use up a
+token; reset requests are throttled; password change keeps the current session
+only and voids reset links; email change needs confirmation, notifies the old
+address, can be cancelled, and handles races for the address; sign out
+everywhere revokes all sessions. The web tests cover each page and form.
+
+**Deferred:** passkeys (WebAuthn), to Phase 9. Requiring verification before
+watching is possible later but isn't on, to keep sign-up friction low.
 
 ## Phase 8: Wellbeing & transparency features 🟡
 
@@ -186,5 +217,6 @@ deploy webhook and verifies `/api/health`; Dependabot.
 - Structured logging, error tracking and uptime alerts; YouTube quota
   monitoring.
 - Background content refresh job instead of refreshing on request.
+- Passkeys (WebAuthn) as a passwordless sign-in option.
 - Accessibility audit (WCAG 2.2 AA) and a PWA/mobile shell.
 - YouTube API Services compliance review before requesting more quota.

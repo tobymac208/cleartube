@@ -3,6 +3,9 @@ import type { TopicId } from "./topics";
 export interface User {
   id: number;
   email: string;
+  emailVerified: boolean;
+  /** A new address awaiting confirmation from its inbox, if an email change is in progress. */
+  pendingEmail: string | null;
   displayName: string;
   timezone: string;
   /** The limit in force today. */
