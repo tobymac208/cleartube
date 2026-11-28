@@ -37,6 +37,8 @@ export function FeedPage() {
   /** The view count a break prompt is showing for, and the last one dismissed. */
   const [breakAt, setBreakAt] = useState<number | null>(null);
   const [breakDismissed, setBreakDismissed] = useState<number | null>(null);
+  /** Today's count when the page opened: boundaries already passed then don't prompt. */
+  const breakBaseline = useRef<number | null>(null);
   const fetching = useRef(false);
   const queued = useRef(new Set<string>());
   /** Mirrors queue.length so loadMore can read it without re-creating the callback. */
@@ -45,6 +47,7 @@ export function FeedPage() {
   const current = queue[0];
 
   const applyFeed = useCallback((res: FeedResponse) => {
+    breakBaseline.current ??= res.viewedToday;
     setStatus((prev) => freshest(prev, res));
     const fresh = res.items.filter((v) => !queued.current.has(v.id));
     fresh.forEach((v) => queued.current.add(v.id));
@@ -96,6 +99,13 @@ export function FeedPage() {
     };
   }, [applyFeed, onFeedError]);
 
+  const advance = useCallback(() => {
+    queueLength.current = Math.max(queueLength.current - 1, 0);
+    setQueue((q) => q.slice(1));
+    // Keep a buffer of one reel: fetch the next batch as the last one comes up.
+    if (queueLength.current <= 1) loadMore();
+  }, [loadMore]);
+
   // Count the reel on screen against today's limit (idempotent server-side).
   useEffect(() => {
     if (!current) return;
@@ -104,7 +114,9 @@ export function FeedPage() {
       (s) => !cancelled && setStatus((prev) => freshest(prev, s)),
       (err: unknown) => {
         if (cancelled) return;
-        if (err instanceof ApiError && err.status === 429) setPhase("done");
+        if (err instanceof ApiError && err.status === 410)
+          advance(); // hidden by reports: skip
+        else if (err instanceof ApiError && err.status === 429) setPhase("done");
         else if (err instanceof ApiError && err.body.quiet) setPhase("quiet");
         else console.error(err);
       },
@@ -112,25 +124,26 @@ export function FeedPage() {
     return () => {
       cancelled = true;
     };
-  }, [current]);
-
-  const advance = useCallback(() => {
-    queueLength.current = Math.max(queueLength.current - 1, 0);
-    setQueue((q) => q.slice(1));
-    // Keep a buffer of one reel: fetch the next batch as the last one comes up.
-    if (queueLength.current <= 1) loadMore();
-  }, [loadMore]);
+  }, [current, advance]);
 
   const next = useCallback(() => {
     if (status?.limitReached) {
       setPhase("done");
       return;
     }
-    // Every `breakEvery` reels, pause and suggest a break before the next one.
+    // Every `breakEvery` reels, pause and suggest a break before the next one. Uses
+    // the last boundary reached, so a count that jumps past a multiple still prompts.
     const watched = status?.viewedToday ?? 0;
-    if (breakEvery > 0 && watched > 0 && watched % breakEvery === 0 && breakDismissed !== watched) {
-      setBreakAt(watched);
-      return;
+    if (breakEvery > 0) {
+      const boundary = Math.floor(watched / breakEvery) * breakEvery;
+      const handled = Math.max(
+        Math.floor((breakBaseline.current ?? 0) / breakEvery) * breakEvery,
+        breakDismissed ?? 0,
+      );
+      if (boundary > 0 && boundary > handled) {
+        setBreakAt(boundary);
+        return;
+      }
     }
     advance();
   }, [status?.limitReached, status?.viewedToday, breakEvery, breakDismissed, advance]);

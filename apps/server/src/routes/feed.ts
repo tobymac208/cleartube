@@ -1,7 +1,12 @@
 import { Hono } from "hono";
 import { feedbackSchema, reportSchema, viewSchema } from "@cleartube/shared";
 import type { AppContext } from "../app";
-import { LimitReachedError, NotFoundError, QuietHoursError } from "../feed/service";
+import {
+  HiddenVideoError,
+  LimitReachedError,
+  NotFoundError,
+  QuietHoursError,
+} from "../feed/service";
 import { jsonError, parseBody, requireAuth, type AppEnv } from "../http";
 
 export function feedRoutes({ db, now, feed }: AppContext) {
@@ -21,6 +26,7 @@ export function feedRoutes({ db, now, feed }: AppContext) {
       if (err instanceof LimitReachedError) {
         return c.json({ error: "You've reached today's limit", ...err.status }, 429);
       }
+      if (err instanceof HiddenVideoError) return c.json({ error: err.message, hidden: true }, 410);
       if (err instanceof QuietHoursError) return c.json({ error: err.message, quiet: true }, 403);
       if (err instanceof NotFoundError) return jsonError(c, 404, err.message);
       throw err;

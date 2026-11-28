@@ -164,34 +164,46 @@ export class Catalog {
          AND NOT EXISTS (SELECT 1 FROM views w WHERE w.user_id = ? AND w.video_id = v.id)
          AND (SELECT COUNT(*) FROM reports r WHERE r.video_id = v.id) < ?
        ORDER BY v.fetched_at DESC, v.rowid
-       LIMIT ?`,
+       LIMIT ? OFFSET ?`,
     );
     const pools = new Map<TopicId, Video[]>();
     for (const topicId of topicIds) {
-      const rows = stmt.all(
-        topicId,
-        userId,
-        REPORT_HIDE_THRESHOLD,
-        POOL_SIZE,
-      ) as unknown as VideoRow[];
-      pools.set(
-        topicId,
-        rows
-          .filter((r) =>
-            passesFilter(
-              {
-                title: r.title,
-                description: r.description,
-                tags: JSON.parse(r.tags) as string[],
-                categoryId: r.category_id,
-              },
-              customTerms,
-            ),
-          )
-          .map(toVideo),
-      );
+      // Read in batches so rows rejected by the filter (or custom words) don't
+      // crowd out permitted candidates further down.
+      const pool: Video[] = [];
+      for (let offset = 0; pool.length < POOL_SIZE; offset += POOL_SIZE) {
+        const rows = stmt.all(
+          topicId,
+          userId,
+          REPORT_HIDE_THRESHOLD,
+          POOL_SIZE,
+          offset,
+        ) as unknown as VideoRow[];
+        for (const r of rows) {
+          const ok = passesFilter(
+            {
+              title: r.title,
+              description: r.description,
+              tags: JSON.parse(r.tags) as string[],
+              categoryId: r.category_id,
+            },
+            customTerms,
+          );
+          if (ok && pool.length < POOL_SIZE) pool.push(toVideo(r));
+        }
+        if (rows.length < POOL_SIZE) break;
+      }
+      pools.set(topicId, pool);
     }
     return pools;
+  }
+
+  /** True once enough different people have reported a video to hide it for everyone. */
+  isHidden(id: string): boolean {
+    const { n } = this.db
+      .prepare("SELECT COUNT(*) AS n FROM reports WHERE video_id = ?")
+      .get(id) as { n: number };
+    return n >= REPORT_HIDE_THRESHOLD;
   }
 
   getVideo(id: string): Video | undefined {

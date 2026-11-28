@@ -3,7 +3,7 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type * as ApiModule from "./api";
-import { api } from "./api";
+import { api, ApiError } from "./api";
 import { renderApp, testUser, video } from "./test/render";
 
 vi.mock("./api", async (importOriginal) => {
@@ -73,6 +73,19 @@ describe("report a reel", () => {
   });
 });
 
+describe("reels hidden while queued", () => {
+  it("skips a reel the server says was removed", async () => {
+    mocked.feed.mockResolvedValue(feed());
+    mocked.recordView.mockImplementation(async (id: string) => {
+      if (id === "a") throw new ApiError(410, "This reel has been removed", { hidden: true });
+      return { ...feed(), viewedToday: 1, remaining: 49 };
+    });
+    renderApp("/feed");
+    expect(await screen.findByText("Reel b")).toBeInTheDocument();
+    expect(screen.queryByText("Reel a")).toBeNull();
+  });
+});
+
 describe("quiet hours", () => {
   it("shows a resting screen instead of reels", async () => {
     mocked.me.mockResolvedValue({ ...testUser, quietHours: { start: "22:00", end: "07:00" } });
@@ -98,6 +111,34 @@ describe("break prompt", () => {
     expect(screen.getByText(/watched 10 reels today/)).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Keep going" }));
+    expect(await screen.findByText("Reel b")).toBeInTheDocument();
+  });
+
+  it("still prompts when the count jumps past a boundary", async () => {
+    mocked.me.mockResolvedValue({ ...testUser, breakEvery: 10 });
+    mocked.feed.mockResolvedValue(feed({ viewedToday: 9, remaining: 41 }));
+    // Watching on another device meanwhile: the count skips straight past 10.
+    mocked.recordView.mockResolvedValue({ ...feed(), viewedToday: 11, remaining: 39 });
+    renderApp("/feed");
+    const user = userEvent.setup();
+    await waitFor(() => expect(screen.getByText("11 / 50 today")).toBeInTheDocument());
+    await user.click(screen.getByRole("button", { name: /next reel/i }));
+    expect(await screen.findByText(/watched 10 reels today/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Keep going" }));
+    expect(await screen.findByText("Reel b")).toBeInTheDocument();
+    // The same boundary doesn't prompt again.
+    await user.click(screen.getByRole("button", { name: /next reel/i }));
+    expect(await screen.findByText("Reel c")).toBeInTheDocument();
+  });
+
+  it("doesn't prompt for a boundary already passed when the page opened", async () => {
+    mocked.me.mockResolvedValue({ ...testUser, breakEvery: 10 });
+    mocked.feed.mockResolvedValue(feed({ viewedToday: 12, remaining: 38 }));
+    mocked.recordView.mockResolvedValue({ ...feed(), viewedToday: 13, remaining: 37 });
+    renderApp("/feed");
+    const user = userEvent.setup();
+    await waitFor(() => expect(screen.getByText("13 / 50 today")).toBeInTheDocument());
+    await user.click(screen.getByRole("button", { name: /next reel/i }));
     expect(await screen.findByText("Reel b")).toBeInTheDocument();
   });
 

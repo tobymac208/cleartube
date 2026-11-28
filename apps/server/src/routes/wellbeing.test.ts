@@ -171,3 +171,81 @@ describe("weekly reflection", () => {
     expect(earlier.worthIt.map((v: { id: string }) => v.id)).toEqual([first]);
   });
 });
+
+describe("review fixes", () => {
+  it("finds permitted reels beyond the first batch of filtered-out ones", async () => {
+    const provider = {
+      name: "many-blocked",
+      search: (topic: { id: string }) =>
+        Promise.resolve([
+          ...Array.from({ length: 110 }, (_, i) =>
+            rawVideo(`${topic.id}-crypto-${i}`, { title: `Crypto news number ${i}` }),
+          ),
+          ...Array.from({ length: 3 }, (_, i) => rawVideo(`${topic.id}-ok-${i}`)),
+        ]),
+    };
+    const t = makeTestApp({ provider });
+    await t.signUp("ada@example.com", ["coding"]);
+    await t.request("PATCH", "/api/me/settings", { blockedWords: ["crypto"] });
+    const feed = await t.request("GET", "/api/feed");
+    expect(feed.body.items.map((v: { id: string }) => v.id).sort()).toEqual([
+      "coding-ok-0",
+      "coding-ok-1",
+      "coding-ok-2",
+    ]);
+  });
+
+  it("re-checks quiet hours after a slow content refresh", async () => {
+    let setClock: (d: Date) => void = () => {};
+    const provider = {
+      name: "slow",
+      search: (topic: { id: string }) => {
+        setClock(new Date("2026-06-01T22:00:00Z")); // quiet hours start mid-refresh
+        return Promise.resolve([rawVideo(`${topic.id}-1`), rawVideo(`${topic.id}-2`)]);
+      },
+    };
+    const t = makeTestApp({ provider });
+    setClock = t.setClock;
+    await t.signUp("ada@example.com", ["coding"]);
+    await t.request("PATCH", "/api/me/settings", { quietHours: { start: "22:00", end: "07:00" } });
+    const feed = await t.request("GET", "/api/feed");
+    expect(feed.body).toMatchObject({ quiet: true, items: [] });
+  });
+
+  it("keeps the weekly summary inside the displayed seven days", async () => {
+    const t = makeTestApp();
+    await t.signUp("ada@example.com", ["coding"]);
+    await firstReel(t);
+    // A view stored under a later day key, as after switching to an earlier time zone.
+    t.db
+      .prepare(
+        "INSERT INTO views (user_id, video_id, topic_id, day, viewed_at) VALUES (1, 'future', 'cars', '2026-06-02', 0)",
+      )
+      .run();
+    const week = (await t.request("GET", "/api/feed/week")).body;
+    expect(week.total).toBe(1);
+    expect(week.byTopic).toEqual([{ topicId: "coding", count: 1 }]);
+  });
+
+  it("won't record a reel that was hidden by reports after being handed out", async () => {
+    const t = makeTestApp({ provider: new FakeProvider(1) });
+    await t.signUp("d@example.com", ["coding"]);
+    const [held] = (await t.request("GET", "/api/feed")).body.items;
+    for (const userId of [90, 91, 92]) {
+      t.db
+        .prepare(
+          "INSERT INTO users (id, email, password_hash, display_name) VALUES (?, ?, 'x', 'R')",
+        )
+        .run(userId, `r${userId}@example.com`);
+      t.db
+        .prepare(
+          "INSERT INTO reports (user_id, video_id, reason, created_at) VALUES (?, ?, 'outrage', 0)",
+        )
+        .run(userId, held.id);
+    }
+    const r = await t.request("POST", "/api/feed/views", { videoId: held.id });
+    expect(r.status).toBe(410);
+    expect(r.body.hidden).toBe(true);
+    expect((await t.request("GET", "/api/feed")).body.viewedToday).toBe(0);
+  });
+});

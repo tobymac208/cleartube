@@ -36,6 +36,13 @@ export class LimitReachedError extends Error {
 
 export class NotFoundError extends Error {}
 
+/** The video was hidden for everyone (by reports) after it was handed out. */
+export class HiddenVideoError extends Error {
+  constructor() {
+    super("This reel has been removed");
+  }
+}
+
 /** The feed is closed during the person's quiet hours. */
 export class QuietHoursError extends Error {
   constructor() {
@@ -88,6 +95,10 @@ export class FeedService {
     const starved = new Set(topicIds.filter((t) => (pools.get(t)?.length ?? 0) === 0));
     await this.catalog.ensureFresh(topicIds, starved);
     pools = this.catalog.unseenCandidates(userId, topicIds, blocked);
+    // Refreshing can take a while; quiet hours may have started meanwhile.
+    if (inQuietHours(this.now(), row.timezone, quietHoursOf(row))) {
+      return { ...status, items: [], exhausted: false, quiet: true };
+    }
 
     const recent = (
       this.db
@@ -123,6 +134,7 @@ export class FeedService {
         .get(userId, videoId);
       const status = this.statusFor(userId, day, limit);
       if (already) return status;
+      if (this.catalog.isHidden(videoId)) throw new HiddenVideoError();
       if (status.limitReached) throw new LimitReachedError(status);
 
       this.db
@@ -203,13 +215,15 @@ export class FeedService {
   week(userId: number): WeekSummary {
     const { day } = this.userContext(userId);
     const first = addDays(day, -6);
+    // Bounded on both sides: after a time-zone change, stored day keys can be
+    // later than "today" and must not leak into the totals.
     const counts = new Map(
       (
         this.db
           .prepare(
-            "SELECT day, COUNT(*) AS n FROM views WHERE user_id = ? AND day >= ? GROUP BY day",
+            "SELECT day, COUNT(*) AS n FROM views WHERE user_id = ? AND day BETWEEN ? AND ? GROUP BY day",
           )
-          .all(userId, first) as { day: string; n: number }[]
+          .all(userId, first, day) as { day: string; n: number }[]
       ).map((r) => [r.day, r.n]),
     );
     const days = Array.from({ length: 7 }, (_, i) => {
@@ -219,26 +233,26 @@ export class FeedService {
     const byTopic = this.db
       .prepare(
         `SELECT topic_id AS topicId, COUNT(*) AS count FROM views
-         WHERE user_id = ? AND day >= ? GROUP BY topic_id ORDER BY count DESC`,
+         WHERE user_id = ? AND day BETWEEN ? AND ? GROUP BY topic_id ORDER BY count DESC`,
       )
-      .all(userId, first) as { topicId: TopicId; count: number }[];
+      .all(userId, first, day) as { topicId: TopicId; count: number }[];
     const worthIt = this.db
       .prepare(
         `SELECT v.id, v.title, v.channel_title AS channelTitle, v.topic_id AS topicId
          FROM feedback f
          JOIN views w ON w.user_id = f.user_id AND w.video_id = f.video_id
          JOIN videos v ON v.id = f.video_id
-         WHERE f.user_id = ? AND f.value = 1 AND w.day >= ?
+         WHERE f.user_id = ? AND f.value = 1 AND w.day BETWEEN ? AND ?
          ORDER BY f.created_at DESC LIMIT 20`,
       )
-      .all(userId, first) as WeekSummary["worthIt"];
+      .all(userId, first, day) as WeekSummary["worthIt"];
     const { helpful } = this.db
       .prepare(
         `SELECT COUNT(*) AS helpful FROM feedback f
          JOIN views w ON w.user_id = f.user_id AND w.video_id = f.video_id
-         WHERE f.user_id = ? AND f.value = 1 AND w.day >= ?`,
+         WHERE f.user_id = ? AND f.value = 1 AND w.day BETWEEN ? AND ?`,
       )
-      .get(userId, first) as { helpful: number };
+      .get(userId, first, day) as { helpful: number };
     return {
       days,
       total: days.reduce((sum, d) => sum + d.count, 0),
