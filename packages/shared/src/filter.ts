@@ -10,13 +10,17 @@
 /** YouTube category ids that are never allowed. 25 = News & Politics. */
 export const BLOCKED_CATEGORY_IDS: ReadonlySet<string> = new Set(["25"]);
 
-export type FilterReason = "category" | "politics" | "distressing" | "outrage" | "clickbait";
+export type FilterReason =
+  "category" | "politics" | "distressing" | "outrage" | "clickbait" | "low-effort";
 
 /**
  * Terms per reason. Matched case-insensitively on word boundaries. Multi-word
  * entries match as phrases. See assessVideo for which fields each list checks.
  */
-export const BLOCKED_TERMS: Record<Exclude<FilterReason, "category" | "clickbait">, string[]> = {
+export const BLOCKED_TERMS: Record<
+  Exclude<FilterReason, "category" | "clickbait" | "low-effort">,
+  string[]
+> = {
   politics: [
     "election",
     "elections",
@@ -105,6 +109,18 @@ export const BLOCKED_TERMS: Record<Exclude<FilterReason, "category" | "clickbait
     "karen",
     "prank",
     "gone wrong",
+    // Roast/dunk content. Bare "roast"/"roasting" are left alone (cooking, coffee).
+    "roasts",
+    "gets roasted",
+    "got roasted",
+    "roasted by",
+    "roast battle",
+    "savage",
+    "clapback",
+    "claps back",
+    "rips into",
+    "slams",
+    "goes off on",
   ],
 };
 
@@ -124,6 +140,42 @@ export const CLICKBAIT_PHRASES = [
   "😱",
   "🤯",
 ];
+
+/**
+ * Hashtags that exist to game recommendation feeds rather than describe content.
+ * Matched as #hashtags in the title.
+ */
+export const ENGAGEMENT_HASHTAGS = [
+  "viral",
+  "fyp",
+  "foryou",
+  "foryoupage",
+  "trending",
+  "explore",
+  "explorepage",
+  "xyzbca",
+  "viralvideo",
+  "viralshorts",
+  "trendingshorts",
+];
+
+/** A title with hashtags needs at least this many other words. */
+const MIN_REAL_TITLE_WORDS = 3;
+
+const engagementSet = new Set(ENGAGEMENT_HASHTAGS);
+
+/** Hashtags in a title, lower-cased and without the #. */
+function hashtags(title: string): string[] {
+  return [...title.matchAll(/#([\p{L}\p{N}_]+)/gu)].map((m) => m[1]!.toLowerCase());
+}
+
+/** Words left in a title once hashtags, emoji and punctuation are removed. */
+export function realTitleWords(title: string): number {
+  return title
+    .replace(/#[\p{L}\p{N}_]*/gu, " ")
+    .split(/\s+/)
+    .filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
+}
 
 export interface FilterInput {
   title: string;
@@ -189,9 +241,27 @@ export function assessVideo(input: FilterInput): FilterResult {
 
   const titleLower = input.title.toLowerCase();
   const bait = clickbaitLower.filter((p) => titleLower.includes(p));
-  if (bait.length > 0 || isShouty(input.title)) {
+  const hype = /!!|\?!|!\?/.test(input.title);
+  if (bait.length > 0 || isShouty(input.title) || hype) {
     reasons.add("clickbait");
-    matches.push(...(bait.length > 0 ? bait : ["all-caps title"]));
+    matches.push(...bait);
+    if (isShouty(input.title)) matches.push("all-caps title");
+    if (hype) matches.push("hype punctuation");
+  }
+
+  // Low-effort: feed-gaming hashtags, or a title that's mostly hashtags.
+  // Title only: creators often add #viral to tags out of habit, but putting it in
+  // the title is a deliberate choice. (Checking tags too was stricter than wanted.)
+  const gaming = hashtags(input.title)
+    .filter((h) => engagementSet.has(h))
+    .map((h) => `#${h}`);
+  // Only when hashtags are present: a genuinely short title ("Knife skills") is fine.
+  const tooFewWords =
+    hashtags(input.title).length > 0 && realTitleWords(input.title) < MIN_REAL_TITLE_WORDS;
+  if (gaming.length > 0 || tooFewWords) {
+    reasons.add("low-effort");
+    matches.push(...new Set(gaming.map((g) => g.toLowerCase())));
+    if (tooFewWords) matches.push("mostly hashtags");
   }
 
   return { allowed: reasons.size === 0, reasons: [...reasons], matches };
