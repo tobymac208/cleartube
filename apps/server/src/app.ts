@@ -54,6 +54,11 @@ export interface AppContext extends AppDeps {
 }
 
 export function createApp(deps: AppDeps) {
+  return buildApp(deps).app;
+}
+
+/** The app plus its resolved context, for wiring background jobs at startup. */
+export function buildApp(deps: AppDeps) {
   const now = deps.now ?? (() => new Date());
   const logger = deps.logger ?? silentLogger;
   const quota = deps.quota ?? new QuotaTracker(deps.db, now, deps.config.youtubeDailyQuota);
@@ -152,5 +157,5 @@ export function createApp(deps: AppDeps) {
     return c.json({ error: "Something went wrong" }, 500);
   });
 
-  return app;
+  return { app, ctx };
 }

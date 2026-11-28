@@ -248,12 +248,22 @@ deploy webhook and verifies `/api/health`; Dependabot.
 - Exit criteria (`apps/server/src/routes/admin.test.ts`,
   `apps/server/src/logger.test.ts`, `apps/web/src/admin.test.tsx`).
 
+**Done (stage 2, background refresh & end-to-end tests):**
+
+- A background job (`REFRESH_INTERVAL_MINUTES`, default 30) refreshes stale
+  topics that someone follows, most-followed first and one at a time so the
+  quota check sees each search's cost. Feed requests no longer wait on YouTube
+  when cached reels exist; only a topic with nothing cached waits.
+- Playwright end-to-end tests (`apps/e2e`) run against the production build:
+  auth redirect, CSP header, a full journey (sign up → interests → 50 reels
+  with break prompts → done screen → weekly page → sign out and back in, limit
+  still applied), and forgot password. A separate CI job runs them and uploads
+  traces on failure.
+
 **Next:**
 
-- Playwright end-to-end tests (sign up → onboard → watch → limit) in CI.
 - Postgres (and Redis for rate limiting) for running more than one instance.
 - Error tracking and uptime alerts.
-- Background content refresh job instead of refreshing on request.
 - Passkeys (WebAuthn) as a passwordless sign-in option.
 - Accessibility audit (WCAG 2.2 AA) and a PWA/mobile shell.
 - YouTube API Services compliance review before requesting more quota.

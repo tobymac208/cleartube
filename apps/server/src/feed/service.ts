@@ -93,8 +93,15 @@ export class FeedService {
     const blocked = blockedWordsOf(row);
     let pools = this.catalog.unseenCandidates(userId, topicIds, blocked);
     const starved = new Set(topicIds.filter((t) => (pools.get(t)?.length ?? 0) === 0));
-    await this.catalog.ensureFresh(topicIds, starved);
-    pools = this.catalog.unseenCandidates(userId, topicIds, blocked);
+    if ([...pools.values()].some((p) => p.length > 0)) {
+      // There's something to show: refresh in the background rather than make the
+      // person wait on YouTube. (Refresh errors are logged inside the catalog.)
+      void this.catalog.ensureFresh(topicIds, starved);
+    } else {
+      // Nothing cached yet for any of their topics (e.g. a brand-new interest).
+      await this.catalog.ensureFresh(topicIds, starved);
+      pools = this.catalog.unseenCandidates(userId, topicIds, blocked);
+    }
     // Refreshing can take a while; quiet hours may have started meanwhile.
     if (inQuietHours(this.now(), row.timezone, quietHoursOf(row))) {
       return { ...status, items: [], exhausted: false, quiet: true };
