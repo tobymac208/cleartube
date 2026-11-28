@@ -1,0 +1,39 @@
+import type { User, Video } from "@cleartube/shared";
+import { render } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
+import { App } from "../App";
+import { AuthProvider } from "../auth";
+
+export const testUser: User = {
+  id: 1,
+  email: "ada@example.com",
+  displayName: "Ada",
+  timezone: "UTC",
+  dailyLimit: 50,
+  pendingDailyLimit: null,
+  topics: ["coding", "cars"],
+};
+
+export function video(id: string, overrides: Partial<Video> = {}): Video {
+  return {
+    id,
+    topicId: "coding",
+    title: `Reel ${id}`,
+    channelTitle: "Chan",
+    thumbnailUrl: "",
+    durationSeconds: 42,
+    publishedAt: null,
+    demo: false,
+    ...overrides,
+  };
+}
+
+export function renderApp(path: string) {
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <AuthProvider>
+        <App />
+      </AuthProvider>
+    </MemoryRouter>,
+  );
+}

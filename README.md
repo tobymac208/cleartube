@@ -1,0 +1,93 @@
+# ClearTube
+
+Short-form video that's good for you. ClearTube shows Shorts about the things
+you actually care about (coding, cars, martial arts, electronics, ...) and
+nothing else: no politics, no doomscrolling, no outrage bait. There's a daily
+limit of 50–100 reels, and when you reach it, you're done for the day.
+
+See [docs/PHASES.md](docs/PHASES.md) for the delivery plan and what each phase
+locks in.
+
+## Quick start
+
+Requires Node 26+ and pnpm 12.
+
+```sh
+pnpm install
+cp .env.example .env   # optional: add YOUTUBE_API_KEY for real Shorts
+pnpm dev               # web on http://localhost:5173, API on :8787
+```
+
+Without `YOUTUBE_API_KEY` the server serves built-in demo reels, so everything
+works offline. To use real content, create a YouTube Data API v3 key in Google
+Cloud Console and set it in `.env`.
+
+## Scripts
+
+| Command                       | What it does                       |
+| ----------------------------- | ---------------------------------- |
+| `pnpm dev`                    | Run web and API with hot reload    |
+| `pnpm test`                   | Run all unit and integration tests |
+| `pnpm lint`                   | ESLint                             |
+| `pnpm typecheck`              | TypeScript across all packages     |
+| `pnpm format`                 | Prettier                           |
+| `pnpm build`                  | Production build of every package  |
+| `docker build -t cleartube .` | Single-container production image  |
+
+## Layout
+
+```
+apps/
+  server/   Hono API, SQLite (node:sqlite), auth, content pipeline, feed
+  web/      React + Vite + TypeScript single-page app
+packages/
+  shared/   Zod schemas, types, topic catalogue, wellbeing filter
+```
+
+The server and web app share validation schemas, so the forms reject exactly
+what the API would.
+
+## How the feed works
+
+1. **Interests:** a person picks 1–10 topics. Each topic has curated search
+   queries.
+2. **Fetch:** per topic (not per person), the server searches YouTube for Shorts
+   with `safeSearch=strict`, then looks up category, tags and duration. Results
+   are cached for 12 hours to stay within API quota.
+3. **Filter:** every video passes through
+   [`assessVideo`](packages/shared/src/filter.ts), which blocks the News &
+   Politics category and political, distressing, outrage and clickbait content.
+   It runs again when content is served, so rule changes apply immediately.
+4. **Rank:** topics are interleaved by interest weight, with at most two reels
+   in a row from the same topic. 👍/👎 feedback adjusts the weights.
+5. **Limit:** the server counts each reel shown against the day's limit, which
+   resets at local midnight. Raising the limit only takes effect the next day.
+
+## Configuration
+
+| Variable              | Default                   | Notes                                       |
+| --------------------- | ------------------------- | ------------------------------------------- |
+| `PORT`                | `8787` (`8080` in Docker) |                                             |
+| `DATABASE_PATH`       | `./cleartube.db`          | `/data/cleartube.db` in Docker (a volume)   |
+| `APP_ORIGIN`          | `http://localhost:5173`   | Origin allowed to make state-changing calls |
+| `YOUTUBE_API_KEY`     | (empty)                   | Empty means demo content                    |
+| `CONTENT_CACHE_HOURS` | `12`                      | Per-topic cache lifetime                    |
+| `WEB_DIST_PATH`       | (empty)                   | Serve the built web app from the API        |
+
+## CI/CD
+
+- **CI** (`.github/workflows/ci.yml`), on every PR and push to `main`: format
+  check, lint, typecheck, tests, build, then a Docker build that boots the
+  container and checks `/api/health`.
+- **CD** (`.github/workflows/cd.yml`), after CI passes on `main`: publishes
+  `ghcr.io/<owner>/<repo>:latest` and `:<sha>`, calls `DEPLOY_HOOK_URL` (a
+  secret on the `production` environment) if set, then waits for
+  `PRODUCTION_URL/api/health` (a variable) to report healthy.
+
+Run the image with a volume so the database survives restarts:
+
+```sh
+docker run -p 8080:8080 -v cleartube-data:/data \
+  -e APP_ORIGIN=https://your.domain -e YOUTUBE_API_KEY=... \
+  ghcr.io/<owner>/<repo>:latest
+```

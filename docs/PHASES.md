@@ -1,0 +1,190 @@
+# ClearTube delivery phases
+
+Each phase ends with **exit criteria**: automated tests that pin the behaviour
+down so that later phases can't silently break it. A phase isn't done until its
+criteria run in CI. Later phases build on earlier ones and never weaken them.
+
+| #   | Phase                               | Status         |
+| --- | ----------------------------------- | -------------- |
+| 1   | Foundation & tooling                | ✅ Done        |
+| 2   | Authentication & accounts           | ✅ Done (core) |
+| 3   | Interests & onboarding              | ✅ Done        |
+| 4   | Content pipeline & wellbeing filter | ✅ Done        |
+| 5   | Feed, player & daily limit          | ✅ Done        |
+| 6   | Personalisation from feedback       | 🟡 Basic       |
+| 7   | Account recovery & verification     | ⬜ Not started |
+| 8   | Wellbeing & transparency features   | 🟡 Partial     |
+| 9   | Production hardening & scale        | 🟡 Partial     |
+
+---
+
+## Phase 1: Foundation & tooling ✅
+
+**Goal:** a monorepo where every change is checked automatically.
+
+- pnpm workspace: `apps/web` (React + Vite + TypeScript), `apps/server` (Hono +
+  TypeScript), `packages/shared` (schemas, types, topics, filter shared by both).
+- Strict TypeScript, ESLint (typescript-eslint, react-hooks), Prettier, Vitest.
+- SQLite through Node's built-in `node:sqlite` (no native build step), with
+  versioned migrations tracked in `PRAGMA user_version`.
+- GitHub Actions CI: format check, lint, typecheck, test, build, and a Docker
+  build plus container smoke test on every PR.
+
+**Exit criteria:** CI is green on `main`; `GET /api/health` responds in the
+built container.
+
+## Phase 2: Authentication & accounts ✅ (core)
+
+**Goal:** sign-up and sign-in that can be trusted and won't need rework.
+
+- Email + password sign-up and sign-in. Emails are normalised (trimmed,
+  lower-cased) and unique case-insensitively.
+- Passwords: at least 10 characters (NIST 800-63B: length over composition
+  rules), hashed with scrypt (N=2¹⁷) and a per-user salt, compared in constant
+  time. Login always runs a hash, so timing doesn't reveal whether an account
+  exists, and returns the same error either way.
+- Server-side sessions: a random 256-bit token in an `HttpOnly`, `SameSite=Lax`
+  cookie (`Secure` in production). Only its SHA-256 is stored, so a leaked
+  database can't be used to sign in. 30-day sliding expiry; logout revokes it.
+- CSRF: Origin checking plus `SameSite` cookies and JSON-only APIs.
+- Rate limiting on sign-up and sign-in (10 per 15 minutes per IP).
+- Account deletion (password required) that cascades to all of the person's data.
+- Security headers, including a strict CSP that only allows YouTube's
+  privacy-enhanced embed domain.
+
+**Exit criteria (`apps/server/src/routes/auth.test.ts`):** register → me →
+logout → login round trip; duplicate and case-variant emails; identical errors
+for wrong password vs unknown account; input validation; forged and expired
+cookies rejected; rate limit returns 429 with `Retry-After`; cross-site form
+posts rejected; every protected route returns 401 without a session; account
+deletion removes all rows. Web guards (`apps/web/src/App.test.tsx`): signed-out
+visitors go to login, signed-in visitors skip it.
+
+**Deferred to Phase 7:** email verification and password reset, which need an
+email provider.
+
+## Phase 3: Interests & onboarding ✅
+
+**Goal:** the feed is built only from what a person says they care about.
+
+- A curated catalogue of 20 constructive topics (coding, cars, martial arts,
+  electronics, science, cooking, ...), each with search queries.
+- Onboarding after sign-up; the feed can't be reached with no interests.
+- 1–10 interests, editable any time in Settings. Changing them keeps the learned
+  weights of topics that stay.
+
+**Exit criteria:** unknown topics rejected; replacing interests works; new
+accounts are routed through onboarding.
+
+## Phase 4: Content pipeline & wellbeing filter ✅
+
+**Goal:** only insightful, useful Shorts reach a feed. Nothing political, no
+distressing news, no outrage, no clickbait.
+
+- `YouTubeProvider`: YouTube Data API v3 search with `videoDuration=short`,
+  `safeSearch=strict` and `videoEmbeddable=true`, then a `videos.list` lookup for
+  category, tags, duration and embeddability. Drops anything over 3 minutes,
+  private, or not embeddable.
+- **Wellbeing filter** (`packages/shared/src/filter.ts`): blocks the News &
+  Politics category outright; blocks political, distressing and outrage terms
+  (whole-word and phrase matching) and clickbait phrasing or all-caps titles.
+  Every rejection records its reasons. It runs when content is fetched and again
+  when it's served, so tightening a rule also applies to cached videos.
+- A shared cache per topic (default 12h), not per person, keeps YouTube quota
+  use bounded no matter how many users there are. If YouTube errors, cached
+  content keeps being served.
+- `DemoProvider` serves offline placeholder content when no API key is set, so
+  development and tests never need network access.
+
+**Exit criteria:** filter unit tests (each category, whole-word matching, no
+false positives on "software", "beef stew", photography "exposure"); provider
+tests against a mocked API; an integration test showing that political, news,
+distressing and clickbait videos never appear in a feed; cache sharing and
+fallback when YouTube fails.
+
+**Known limits:** keyword filtering can't catch everything. Phase 8 adds
+reporting, and a classifier pass is a candidate for Phase 9.
+
+## Phase 5: Feed, player & daily limit ✅
+
+**Goal:** one deliberate reel at a time, with a hard daily limit.
+
+- One reel on screen at a time; the client holds at most a small batch (5),
+  with no infinite prefetch.
+- Click-to-play embeds from `youtube-nocookie.com`: nothing autoplays or
+  tracks before the person chooses to watch.
+- Topics are interleaved by interest weight, with at most two in a row from the
+  same topic. Already-seen reels are never shown again.
+- **Daily limit:** 50–100 reels (default 50), enforced on the server. A view is
+  counted when a reel is shown and counted only once even if reloaded. The limit
+  resets at midnight in the person's own time zone. Lowering the limit applies
+  immediately; raising it only applies from tomorrow, so it can't be bumped
+  mid-scroll.
+- A "done for today" screen summarising what was watched, by topic.
+
+**Exit criteria:** server tests for the limit (including posting a known video
+id past the limit → 429), local-midnight reset, time-zone boundaries,
+idempotent views, no repeats, and deferred limit increases; ranker tests for
+weighting and run-length; web tests for one-at-a-time display, no autoplay, the
+last-reel flow, and the done screen.
+
+## Phase 6: Personalisation from feedback 🟡
+
+**Done:** 👍 "Worth it" / 👎 "Not for me" on each reel nudges that topic's weight
+(+0.15 / −0.2, clamped to 0.25–3, so an interest never disappears). Changing a
+vote replaces it rather than stacking.
+
+**Next:**
+
+- Channel-level signals: boost channels people find worth it; quietly drop
+  channels they don't.
+- Sub-topic queries learned from 👍 videos' tags (for example "jiu jitsu"
+  rather than all of martial arts).
+- Prefer evergreen, educational content: channel quality scores, and
+  like-to-view ratios from the API.
+- Exit criteria: deterministic ranking tests for each new signal.
+
+## Phase 7: Account recovery & verification ⬜
+
+Finishes the auth surface left open in Phase 2. Needs an email provider (for
+example Postmark, Resend or SES).
+
+- Email verification on sign-up.
+- Password reset with single-use, short-lived, hashed tokens; all sessions
+  revoked on reset.
+- Change password and change email (with re-verification).
+- "Sign out everywhere".
+- Optional: passkeys (WebAuthn) as a passwordless sign-in.
+- Exit criteria: token expiry, single use, session revocation, and no account
+  enumeration through the reset form.
+
+## Phase 8: Wellbeing & transparency features 🟡
+
+**Done:** the end-of-day summary; delayed limit increases.
+
+**Next:**
+
+- "Why am I seeing this?" on each reel, and a page explaining the filter.
+- Report a reel (feeds back into the blocklist and review).
+- Filter sensitivity and custom blocked words per person.
+- Optional quiet hours (no feed during, for example, 22:00–07:00) and a gentle
+  break prompt every N reels.
+- A weekly reflection: topics explored, reels found worth it.
+- Exit criteria: tests for quiet hours at time-zone edges, reports, and custom
+  blocklists.
+
+## Phase 9: Production hardening & scale 🟡
+
+**Done:** a multi-stage Docker image (runs as non-root, healthcheck, SQLite on
+a volume); CD publishes to GHCR only after CI passes on `main`, then calls a
+deploy webhook and verifies `/api/health`; Dependabot.
+
+**Next:**
+
+- Playwright end-to-end tests (sign up → onboard → watch → limit) in CI.
+- Postgres (and Redis for rate limiting) for running more than one instance.
+- Structured logging, error tracking and uptime alerts; YouTube quota
+  monitoring.
+- Background content refresh job instead of refreshing on request.
+- Accessibility audit (WCAG 2.2 AA) and a PWA/mobile shell.
+- YouTube API Services compliance review before requesting more quota.

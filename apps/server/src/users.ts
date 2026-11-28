@@ -1,0 +1,65 @@
+import { dayKey, isTopicId, type TopicId, type User } from "@cleartube/shared";
+import type { Db } from "./db";
+
+interface UserRow {
+  id: number;
+  email: string;
+  password_hash: string;
+  display_name: string;
+  timezone: string;
+  daily_limit: number;
+  pending_daily_limit: number | null;
+  pending_effective_day: string | null;
+}
+
+export function findUserByEmail(db: Db, email: string): UserRow | undefined {
+  return db.prepare("SELECT * FROM users WHERE email = ?").get(email) as UserRow | undefined;
+}
+
+export function findUserRow(db: Db, id: number): UserRow | undefined {
+  return db.prepare("SELECT * FROM users WHERE id = ?").get(id) as UserRow | undefined;
+}
+
+export function getUserTopics(db: Db, userId: number): { topicId: TopicId; weight: number }[] {
+  const rows = db
+    .prepare("SELECT topic_id, weight FROM user_topics WHERE user_id = ? ORDER BY rowid")
+    .all(userId) as { topic_id: string; weight: number }[];
+  // Ignore topics that have since been removed from the catalogue.
+  return rows
+    .filter((r) => isTopicId(r.topic_id))
+    .map((r) => ({ topicId: r.topic_id as TopicId, weight: r.weight }));
+}
+
+/**
+ * The daily limit in force on `today`. Raising the limit only takes effect the
+ * next day, so it can't be bumped in the moment to keep scrolling; once that day
+ * arrives, the pending value is promoted.
+ */
+export function effectiveDailyLimit(db: Db, row: UserRow, today: string): number {
+  if (row.pending_daily_limit !== null && row.pending_effective_day !== null) {
+    if (today >= row.pending_effective_day) {
+      db.prepare(
+        "UPDATE users SET daily_limit = ?, pending_daily_limit = NULL, pending_effective_day = NULL WHERE id = ?",
+      ).run(row.pending_daily_limit, row.id);
+      row.daily_limit = row.pending_daily_limit;
+      row.pending_daily_limit = null;
+      row.pending_effective_day = null;
+    }
+  }
+  return row.daily_limit;
+}
+
+export function toUser(db: Db, row: UserRow, now: Date): User {
+  const limit = effectiveDailyLimit(db, row, dayKey(now, row.timezone));
+  return {
+    id: row.id,
+    email: row.email,
+    displayName: row.display_name,
+    timezone: row.timezone,
+    dailyLimit: limit,
+    pendingDailyLimit: row.pending_daily_limit,
+    topics: getUserTopics(db, row.id).map((t) => t.topicId),
+  };
+}
+
+export type { UserRow };

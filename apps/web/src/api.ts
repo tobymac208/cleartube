@@ -1,0 +1,57 @@
+import type {
+  DailyStatus,
+  FeedbackInput,
+  FeedResponse,
+  InterestsInput,
+  LoginInput,
+  RegisterInput,
+  SettingsInput,
+  TodaySummary,
+  User,
+} from "@cleartube/shared";
+
+export class ApiError extends Error {
+  constructor(
+    public readonly status: number,
+    message: string,
+    public readonly body: Record<string, unknown> = {},
+  ) {
+    super(message);
+  }
+}
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const res = await fetch(`/api${path}`, {
+    method,
+    credentials: "same-origin",
+    headers: body !== undefined ? { "content-type": "application/json" } : undefined,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  if (res.status === 204) return undefined as T;
+  const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!res.ok) {
+    const message = typeof data.error === "string" ? data.error : `Request failed (${res.status})`;
+    throw new ApiError(res.status, message, data);
+  }
+  return data as T;
+}
+
+export const api = {
+  me: () => request<{ user: User }>("GET", "/auth/me").then((r) => r.user),
+  login: (input: LoginInput) =>
+    request<{ user: User }>("POST", "/auth/login", input).then((r) => r.user),
+  register: (input: RegisterInput) =>
+    request<{ user: User }>("POST", "/auth/register", input).then((r) => r.user),
+  logout: () => request<void>("POST", "/auth/logout"),
+
+  setInterests: (input: InterestsInput) =>
+    request<{ user: User }>("PUT", "/me/interests", input).then((r) => r.user),
+  updateSettings: (input: SettingsInput) =>
+    request<{ user: User }>("PATCH", "/me/settings", input).then((r) => r.user),
+  deleteAccount: (password: string) => request<void>("DELETE", "/me", { password }),
+
+  feed: () => request<FeedResponse>("GET", "/feed"),
+  recordView: (videoId: string) => request<DailyStatus>("POST", "/feed/views", { videoId }),
+  feedback: (input: FeedbackInput) => request<void>("POST", "/feed/feedback", input),
+  today: () => request<TodaySummary>("GET", "/feed/today"),
+};

@@ -1,0 +1,31 @@
+# syntax=docker/dockerfile:1
+
+# ---- build ----
+FROM node:26-slim AS build
+WORKDIR /app
+RUN npm install -g pnpm@12.21.0
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
+COPY apps/server/package.json apps/server/
+COPY apps/web/package.json apps/web/
+COPY packages/shared/package.json packages/shared/
+RUN pnpm install --frozen-lockfile
+COPY . .
+RUN pnpm build
+
+# ---- runtime ----
+# The server bundle includes all its dependencies, so no node_modules are needed.
+FROM node:26-slim
+ENV NODE_ENV=production \
+    PORT=8080 \
+    DATABASE_PATH=/data/cleartube.db \
+    WEB_DIST_PATH=/app/web
+WORKDIR /app
+COPY --from=build /app/apps/server/dist ./server
+COPY --from=build /app/apps/web/dist ./web
+RUN mkdir -p /data && chown node:node /data
+USER node
+VOLUME ["/data"]
+EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=3s --start-period=5s \
+  CMD node -e "fetch('http://localhost:'+process.env.PORT+'/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+CMD ["node", "server/index.js"]

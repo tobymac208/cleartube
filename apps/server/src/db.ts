@@ -1,0 +1,109 @@
+import { DatabaseSync } from "node:sqlite";
+
+/**
+ * Migrations run in order, once each. Never edit a migration that has shipped:
+ * add a new one. The index of the last applied migration is kept in
+ * PRAGMA user_version.
+ */
+const MIGRATIONS: string[] = [
+  `
+  CREATE TABLE users (
+    id INTEGER PRIMARY KEY,
+    email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    password_hash TEXT NOT NULL,
+    display_name TEXT NOT NULL,
+    timezone TEXT NOT NULL DEFAULT 'UTC',
+    daily_limit INTEGER NOT NULL DEFAULT 50,
+    pending_daily_limit INTEGER,
+    pending_effective_day TEXT,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  );
+
+  CREATE TABLE sessions (
+    token_hash TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL
+  );
+  CREATE INDEX sessions_user ON sessions(user_id);
+
+  CREATE TABLE user_topics (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    topic_id TEXT NOT NULL,
+    weight REAL NOT NULL DEFAULT 1.0,
+    PRIMARY KEY (user_id, topic_id)
+  );
+
+  CREATE TABLE videos (
+    id TEXT PRIMARY KEY,
+    topic_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    tags TEXT NOT NULL DEFAULT '[]',
+    category_id TEXT,
+    channel_title TEXT NOT NULL,
+    thumbnail_url TEXT NOT NULL,
+    duration_seconds INTEGER,
+    published_at TEXT,
+    demo INTEGER NOT NULL DEFAULT 0,
+    fetched_at INTEGER NOT NULL
+  );
+  CREATE INDEX videos_topic ON videos(topic_id, fetched_at DESC);
+
+  CREATE TABLE topic_fetches (
+    topic_id TEXT PRIMARY KEY,
+    fetched_at INTEGER NOT NULL,
+    fetch_count INTEGER NOT NULL DEFAULT 0
+  );
+
+  CREATE TABLE views (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    video_id TEXT NOT NULL,
+    topic_id TEXT NOT NULL,
+    day TEXT NOT NULL,
+    viewed_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, video_id)
+  );
+  CREATE INDEX views_user_day ON views(user_id, day);
+
+  CREATE TABLE feedback (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    video_id TEXT NOT NULL,
+    value INTEGER NOT NULL CHECK (value IN (-1, 1)),
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, video_id)
+  );
+  `,
+];
+
+export type Db = DatabaseSync;
+
+export function openDb(path: string): Db {
+  const db = new DatabaseSync(path);
+  db.exec("PRAGMA foreign_keys = ON;");
+  if (path !== ":memory:") db.exec("PRAGMA journal_mode = WAL;");
+  migrate(db);
+  return db;
+}
+
+function migrate(db: Db): void {
+  const row = db.prepare("PRAGMA user_version").get() as { user_version: number };
+  for (let v = row.user_version; v < MIGRATIONS.length; v++) {
+    transaction(db, () => {
+      db.exec(MIGRATIONS[v]!);
+      db.exec(`PRAGMA user_version = ${v + 1}`);
+    });
+  }
+}
+
+export function transaction<T>(db: Db, fn: () => T): T {
+  db.exec("BEGIN");
+  try {
+    const result = fn();
+    db.exec("COMMIT");
+    return result;
+  } catch (err) {
+    db.exec("ROLLBACK");
+    throw err;
+  }
+}
