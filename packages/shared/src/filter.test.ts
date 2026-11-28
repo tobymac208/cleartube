@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assessVideo, isShouty } from "./filter";
+import { assessVideo, isShouty, realTitleWords } from "./filter";
 
 describe("assessVideo", () => {
   it("allows ordinary educational content", () => {
@@ -65,5 +65,47 @@ describe("isShouty", () => {
   });
   it("flags mostly-uppercase titles", () => {
     expect(isShouty("THE BEST WORKOUT EVER MADE")).toBe(true);
+  });
+});
+
+describe("tightened rules", () => {
+  // Real titles from a live "coding" search.
+  it.each([
+    ["Linus Torvalds Roasts Bad Coding #shorts #linux #programmer #knowledge", "outrage"],
+    ["#tech #computerscience #programming # shorts #funny #coding  #viral #m", "low-effort"],
+    ["Python OPTIMIZATION Trick!!  #python #programming #coding", "clickbait"],
+  ])("blocks %j (%s)", (title, reason) => {
+    const r = assessVideo({ title });
+    expect(r.allowed).toBe(false);
+    expect(r.reasons).toContain(reason);
+  });
+
+  it.each([
+    "Junior vs senior python developer 🐍 | #python #coding #programming #s",
+    "Tips for beginners in programming 👩🏻‍💻 #softwaredeveloper #programm",
+    "How to roast vegetables evenly",
+    "Coffee roasting basics at home",
+    "Knife skills",
+    "How viral infections spread",
+    "Trending topics in Rust 2026",
+  ])("still allows %j", (title) => {
+    expect(assessVideo({ title })).toMatchObject({ allowed: true });
+  });
+
+  it("ignores feed-gaming hashtags in tags, only the title counts", () => {
+    expect(
+      assessVideo({ title: "Soldering a clean joint", tags: ["electronics", "FYP"] }).allowed,
+    ).toBe(true);
+    expect(assessVideo({ title: "Soldering a clean joint #fyp" }).reasons).toContain("low-effort");
+  });
+
+  it("blocks titles that are mostly hashtags", () => {
+    expect(assessVideo({ title: "Wow #coding #python #tech" }).reasons).toContain("low-effort");
+  });
+});
+
+describe("realTitleWords", () => {
+  it("ignores hashtags, emoji and stray punctuation", () => {
+    expect(realTitleWords("Tips for beginners 👩🏻‍💻 #dev | #code")).toBe(3);
   });
 });
