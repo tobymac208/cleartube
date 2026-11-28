@@ -25,6 +25,7 @@ export function Layout() {
         </NavLink>
         <nav aria-label="Main">
           <NavLink to="/feed">Feed</NavLink>
+          <NavLink to="/week">This week</NavLink>
           <NavLink to="/settings">Settings</NavLink>
           <button
             type="button"

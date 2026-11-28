@@ -52,6 +52,7 @@ describe("routing and auth guards", () => {
       remaining: 50,
       limitReached: false,
       exhausted: false,
+      quiet: false,
       items: [video("a")],
     });
     renderApp("/login");
@@ -70,6 +71,7 @@ describe("login", () => {
       remaining: 50,
       limitReached: false,
       exhausted: false,
+      quiet: false,
       items: [video("a")],
     });
     renderApp("/login");
@@ -122,6 +124,7 @@ describe("feed", () => {
       remaining: 50,
       limitReached: false,
       exhausted: false,
+      quiet: false,
       items: [video("a"), video("b"), video("c")],
     });
     renderApp("/feed");
@@ -143,6 +146,7 @@ describe("feed", () => {
       remaining: 50,
       limitReached: false,
       exhausted: false,
+      quiet: false,
       items: [video("abc123"), video("x")],
     });
     const { container } = renderApp("/feed");
@@ -162,6 +166,7 @@ describe("feed", () => {
       remaining: 50,
       limitReached: false,
       exhausted: false,
+      quiet: false,
       items: [video("a"), video("b")],
     });
     mocked.feedback.mockResolvedValue(undefined);
@@ -181,6 +186,7 @@ describe("feed", () => {
       remaining: 0,
       limitReached: true,
       exhausted: false,
+      quiet: false,
       items: [],
     });
     mocked.today.mockResolvedValue({
@@ -209,6 +215,7 @@ describe("feed", () => {
       remaining: 1,
       limitReached: false,
       exhausted: false,
+      quiet: false,
       items: [video("last")],
     });
     mocked.recordView.mockResolvedValue({
@@ -242,6 +249,7 @@ describe("feed", () => {
       remaining: 40,
       limitReached: false,
       exhausted: true,
+      quiet: false,
       items: [],
     });
     renderApp("/feed");

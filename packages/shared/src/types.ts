@@ -1,3 +1,4 @@
+import type { QuietHours } from "./limits";
 import type { TopicId } from "./topics";
 
 export interface User {
@@ -12,6 +13,12 @@ export interface User {
   dailyLimit: number;
   /** A raised limit only applies from the next day; this is that pending value, if any. */
   pendingDailyLimit: number | null;
+  /** Local times when the feed is closed, or null when off. */
+  quietHours: QuietHours | null;
+  /** Suggest a break every this many reels; 0 means never. */
+  breakEvery: number;
+  /** The person's own extra filter words. */
+  blockedWords: string[];
   topics: TopicId[];
 }
 
@@ -39,6 +46,19 @@ export interface FeedResponse extends DailyStatus {
   items: Video[];
   /** True when there is nothing left that passes the filter, separate from hitting the limit. */
   exhausted: boolean;
+  /** True during the person's quiet hours: the feed is closed. */
+  quiet: boolean;
+}
+
+export interface WeekSummary {
+  /** The last 7 local days, oldest first, including today. */
+  days: { day: string; count: number }[];
+  total: number;
+  activeDays: number;
+  byTopic: { topicId: TopicId; count: number }[];
+  helpful: number;
+  /** Reels marked worth it this week, newest first. */
+  worthIt: { id: string; title: string; channelTitle: string; topicId: TopicId }[];
 }
 
 export interface TodaySummary extends DailyStatus {

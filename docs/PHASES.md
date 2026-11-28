@@ -13,7 +13,7 @@ criteria run in CI. Later phases build on earlier ones and never weaken them.
 | 5   | Feed, player & daily limit          | ✅ Done        |
 | 6   | Personalisation from feedback       | 🟡 Basic       |
 | 7   | Account recovery & verification     | ✅ Done        |
-| 8   | Wellbeing & transparency features   | 🟡 Partial     |
+| 8   | Wellbeing & transparency features   | ✅ Done        |
 | 9   | Production hardening & scale        | 🟡 Partial     |
 
 ---
@@ -195,20 +195,38 @@ everywhere revokes all sessions. The web tests cover each page and form.
 **Deferred:** passkeys (WebAuthn), to Phase 9. Requiring verification before
 watching is possible later but isn't on, to keep sign-up friction low.
 
-## Phase 8: Wellbeing & transparency features 🟡
+## Phase 8: Wellbeing & transparency features ✅
 
-**Done:** the end-of-day summary; delayed limit increases.
+**Goal:** make the feed's choices visible, and give people more ways to use it
+on their own terms.
 
-**Next:**
+- **"Why am I seeing this?"** on every reel: the topic it came from, how
+  feedback shifts topics, and that it passed the filter. Links to a **filter
+  page** that explains each rule, built from the same lists the server uses.
+- **Report a reel** (politics, distressing, outrage, clickbait, low effort,
+  other, plus an optional note). One report per person per reel; once 3 people
+  report a reel it's hidden for everyone.
+- **Your own blocked words** (up to 50, whole-word, normalised) applied on top
+  of the built-in filter, for your feed only.
+- **Quiet hours:** a local-time window (it can wrap past midnight) when the
+  feed is closed. Enforced on the server, including for reels fetched earlier.
+- **Break prompt** every 10/15/20/30 reels (default 15, or off), with
+  "Keep going" or "I'm done for now".
+- **Weekly reflection** (`/week`): reels per day for the last 7 local days,
+  active days, topics explored, and links to reels marked worth it.
+- The end-of-day summary and delayed limit increases from Phase 5.
 
-- "Why am I seeing this?" on each reel, and a page explaining the filter.
-- Report a reel (feeds back into the blocklist and review).
-- Filter sensitivity and custom blocked words per person.
-- Optional quiet hours (no feed during, for example, 22:00–07:00) and a gentle
-  break prompt every N reels.
-- A weekly reflection: topics explored, reels found worth it.
-- Exit criteria: tests for quiet hours at time-zone edges, reports, and custom
-  blocklists.
+**Exit criteria:** quiet hours at window edges, across midnight, in other time
+zones, through DST, and switched off (`packages/shared/src/wellbeing.test.ts`,
+`apps/server/src/routes/wellbeing.test.ts`); custom words filter only that
+person's feed; reports need a watched reel, count once per person, and hide at
+the threshold; the weekly window rolls correctly. Web tests cover the "why"
+panel, reporting, the quiet screen, the break prompt (on and off), the weekly
+page and the settings (`apps/web/src/wellbeing.test.tsx`).
+
+**Deferred:** a filter-sensitivity slider (custom words cover the need more
+predictably), and a review queue for reports, which belongs with admin tooling
+in Phase 9.
 
 ## Phase 9: Production hardening & scale 🟡
 
@@ -223,6 +241,7 @@ deploy webhook and verifies `/api/health`; Dependabot.
 - Structured logging, error tracking and uptime alerts; YouTube quota
   monitoring.
 - Background content refresh job instead of refreshing on request.
+- Admin review queue for reported reels, feeding back into the filter lists.
 - Passkeys (WebAuthn) as a passwordless sign-in option.
 - Accessibility audit (WCAG 2.2 AA) and a PWA/mobile shell.
 - YouTube API Services compliance review before requesting more quota.

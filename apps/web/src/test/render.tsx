@@ -13,6 +13,9 @@ export const testUser: User = {
   timezone: "UTC",
   dailyLimit: 50,
   pendingDailyLimit: null,
+  quietHours: null,
+  breakEvery: 15,
+  blockedWords: [],
   topics: ["coding", "cars"],
 };
 

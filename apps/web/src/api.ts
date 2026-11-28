@@ -7,10 +7,12 @@ import type {
   InterestsInput,
   LoginInput,
   RegisterInput,
+  ReportInput,
   ResetPasswordInput,
   SettingsInput,
   TodaySummary,
   User,
+  WeekSummary,
 } from "@cleartube/shared";
 
 export class ApiError extends Error {
@@ -71,4 +73,6 @@ export const api = {
   recordView: (videoId: string) => request<DailyStatus>("POST", "/feed/views", { videoId }),
   feedback: (input: FeedbackInput) => request<void>("POST", "/feed/feedback", input),
   today: () => request<TodaySummary>("GET", "/feed/today"),
+  report: (input: ReportInput) => request<void>("POST", "/feed/reports", input),
+  week: () => request<WeekSummary>("GET", "/feed/week"),
 };

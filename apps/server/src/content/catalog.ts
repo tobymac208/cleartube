@@ -1,4 +1,10 @@
-import { assessVideo, getTopic, type TopicId, type Video } from "@cleartube/shared";
+import {
+  assessVideo,
+  getTopic,
+  REPORT_HIDE_THRESHOLD,
+  type TopicId,
+  type Video,
+} from "@cleartube/shared";
 import type { Db } from "../db";
 import type { RawVideo, VideoProvider } from "./types";
 
@@ -28,17 +34,21 @@ export interface CatalogOptions {
 /** Max unseen candidates read per topic when building a feed. */
 const POOL_SIZE = 100;
 
-function passesFilter(v: {
-  title: string;
-  description: string;
-  tags: string[];
-  categoryId?: string | null;
-}) {
+function passesFilter(
+  v: {
+    title: string;
+    description: string;
+    tags: string[];
+    categoryId?: string | null;
+  },
+  customTerms?: readonly string[],
+) {
   return assessVideo({
     title: v.title,
     description: v.description,
     tags: v.tags,
     categoryId: v.categoryId ?? undefined,
+    customTerms,
   }).allowed;
 }
 
@@ -100,7 +110,11 @@ export class Catalog {
 
     const raw = await this.provider.search(topic, attempt);
     const now = this.now();
-    this.store(topicId, raw.filter(passesFilter), now);
+    this.store(
+      topicId,
+      raw.filter((v) => passesFilter(v)),
+      now,
+    );
     this.db
       .prepare(
         `INSERT INTO topic_fetches (topic_id, fetched_at, fetch_count) VALUES (?, ?, 1)
@@ -138,32 +152,58 @@ export class Catalog {
    * Unseen, filter-passing candidates per topic for a person, newest first. The
    * filter runs again here so rule changes apply to already-cached videos.
    */
-  unseenCandidates(userId: number, topicIds: TopicId[]): Map<TopicId, Video[]> {
+  unseenCandidates(
+    userId: number,
+    topicIds: TopicId[],
+    customTerms: readonly string[] = [],
+  ): Map<TopicId, Video[]> {
+    // Also hides videos that enough different people have reported.
     const stmt = this.db.prepare(
       `SELECT * FROM videos v
        WHERE v.topic_id = ?
          AND NOT EXISTS (SELECT 1 FROM views w WHERE w.user_id = ? AND w.video_id = v.id)
+         AND (SELECT COUNT(*) FROM reports r WHERE r.video_id = v.id) < ?
        ORDER BY v.fetched_at DESC, v.rowid
-       LIMIT ?`,
+       LIMIT ? OFFSET ?`,
     );
     const pools = new Map<TopicId, Video[]>();
     for (const topicId of topicIds) {
-      const rows = stmt.all(topicId, userId, POOL_SIZE) as unknown as VideoRow[];
-      pools.set(
-        topicId,
-        rows
-          .filter((r) =>
-            passesFilter({
+      // Read in batches so rows rejected by the filter (or custom words) don't
+      // crowd out permitted candidates further down.
+      const pool: Video[] = [];
+      for (let offset = 0; pool.length < POOL_SIZE; offset += POOL_SIZE) {
+        const rows = stmt.all(
+          topicId,
+          userId,
+          REPORT_HIDE_THRESHOLD,
+          POOL_SIZE,
+          offset,
+        ) as unknown as VideoRow[];
+        for (const r of rows) {
+          const ok = passesFilter(
+            {
               title: r.title,
               description: r.description,
               tags: JSON.parse(r.tags) as string[],
               categoryId: r.category_id,
-            }),
-          )
-          .map(toVideo),
-      );
+            },
+            customTerms,
+          );
+          if (ok && pool.length < POOL_SIZE) pool.push(toVideo(r));
+        }
+        if (rows.length < POOL_SIZE) break;
+      }
+      pools.set(topicId, pool);
     }
     return pools;
+  }
+
+  /** True once enough different people have reported a video to hide it for everyone. */
+  isHidden(id: string): boolean {
+    const { n } = this.db
+      .prepare("SELECT COUNT(*) AS n FROM reports WHERE video_id = ?")
+      .get(id) as { n: number };
+    return n >= REPORT_HIDE_THRESHOLD;
   }
 
   getVideo(id: string): Video | undefined {

@@ -487,3 +487,105 @@ input[type="range"] {
 .card > .field {
   justify-self: stretch;
 }
+
+/* Phase 8 */
+.why summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.why[open] {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.75rem 1rem;
+}
+.why[open] summary {
+  margin-bottom: 0.5rem;
+}
+.report fieldset {
+  border: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+.report legend {
+  font-weight: 600;
+  margin-bottom: 0.35rem;
+}
+label.radio {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 400;
+}
+label.radio input {
+  width: auto;
+}
+.button-link {
+  display: inline-block;
+  padding: 0.55rem 1rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--text);
+  text-decoration: none;
+}
+.week-bars {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 0.5rem;
+  height: 9rem;
+  align-items: end;
+  width: 100%;
+}
+.week-bars li {
+  display: grid;
+  grid-template-rows: 1fr auto auto;
+  justify-items: center;
+  height: 100%;
+}
+.week-bars .bar {
+  align-self: end;
+  width: 70%;
+  min-height: 2px;
+  border-radius: 6px 6px 0 0;
+  background: var(--accent);
+}
+.worth-list {
+  margin: 0;
+  padding-left: 1.1rem;
+  display: grid;
+  gap: 0.4rem;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.2rem 0.3rem 0.2rem 0.7rem;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  font-size: 0.9rem;
+}
+.chip button {
+  border: none;
+  background: none;
+  padding: 0 0.35rem;
+  line-height: 1;
+}
+.inline-form {
+  display: flex;
+  gap: 0.5rem;
+  width: 100%;
+}
+.inline-form input {
+  flex: 1;
+}

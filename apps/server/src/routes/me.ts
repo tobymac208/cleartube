@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { deleteCookie } from "hono/cookie";
 import {
   changeEmailSchema,
+  addDays,
   changePasswordSchema,
   dayKey,
   deleteAccountSchema,
@@ -25,12 +26,6 @@ import {
   passwordChangedNotice,
 } from "../mail/templates";
 import { effectiveDailyLimit, findUserByEmail, findUserRow, getUserTopics, toUser } from "../users";
-
-function nextDay(day: string): string {
-  const d = new Date(`${day}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + 1);
-  return d.toISOString().slice(0, 10);
-}
 
 export function meRoutes(ctx: AppContext) {
   const { db, now } = ctx;
@@ -79,7 +74,7 @@ export function meRoutes(ctx: AppContext) {
     const body = await parseBody(c, settingsSchema);
     if (!body.ok) return body.response;
     const userId = c.get("userId");
-    const { displayName, timezone, dailyLimit } = body.data;
+    const { displayName, timezone, dailyLimit, quietHours, breakEvery, blockedWords } = body.data;
 
     transaction(db, () => {
       if (displayName !== undefined) {
@@ -87,6 +82,22 @@ export function meRoutes(ctx: AppContext) {
       }
       if (timezone !== undefined) {
         db.prepare("UPDATE users SET timezone = ? WHERE id = ?").run(timezone, userId);
+      }
+      if (quietHours !== undefined) {
+        db.prepare("UPDATE users SET quiet_start = ?, quiet_end = ? WHERE id = ?").run(
+          quietHours?.start ?? null,
+          quietHours?.end ?? null,
+          userId,
+        );
+      }
+      if (breakEvery !== undefined) {
+        db.prepare("UPDATE users SET break_every = ? WHERE id = ?").run(breakEvery, userId);
+      }
+      if (blockedWords !== undefined) {
+        db.prepare("UPDATE users SET blocked_words = ? WHERE id = ?").run(
+          JSON.stringify(blockedWords),
+          userId,
+        );
       }
       if (dailyLimit !== undefined) {
         const row = findUserRow(db, userId)!;
@@ -99,7 +110,7 @@ export function meRoutes(ctx: AppContext) {
         } else {
           db.prepare(
             "UPDATE users SET pending_daily_limit = ?, pending_effective_day = ? WHERE id = ?",
-          ).run(dailyLimit, nextDay(today), userId);
+          ).run(dailyLimit, addDays(today, 1), userId);
         }
       }
     });

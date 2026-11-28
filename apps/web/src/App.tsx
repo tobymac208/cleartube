@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from "react-router";
 import { PublicOnly, RequireAuth, RequireTopics } from "./components/guards";
 import { Layout } from "./components/Layout";
 import { FeedPage } from "./pages/FeedPage";
+import { FilterPage } from "./pages/FilterPage";
 import { ForgotPasswordPage } from "./pages/ForgotPasswordPage";
 import { LoginPage } from "./pages/LoginPage";
 import { OnboardingPage } from "./pages/OnboardingPage";
@@ -9,6 +10,7 @@ import { RegisterPage } from "./pages/RegisterPage";
 import { ResetPasswordPage } from "./pages/ResetPasswordPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { VerifyEmailPage } from "./pages/VerifyEmailPage";
+import { WeekPage } from "./pages/WeekPage";
 
 export function App() {
   return (
@@ -25,6 +27,8 @@ export function App() {
         <Route element={<Layout />}>
           <Route path="/onboarding" element={<OnboardingPage />} />
           <Route path="/settings" element={<SettingsPage />} />
+          <Route path="/filter" element={<FilterPage />} />
+          <Route path="/week" element={<WeekPage />} />
           <Route element={<RequireTopics />}>
             <Route path="/feed" element={<FeedPage />} />
           </Route>

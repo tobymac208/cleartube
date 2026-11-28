@@ -1,4 +1,4 @@
-import { dayKey, isTopicId, type TopicId, type User } from "@cleartube/shared";
+import { dayKey, isTopicId, type QuietHours, type TopicId, type User } from "@cleartube/shared";
 import { pendingEmailChange } from "./auth/tokens";
 import type { Db } from "./db";
 
@@ -12,6 +12,10 @@ interface UserRow {
   daily_limit: number;
   pending_daily_limit: number | null;
   pending_effective_day: string | null;
+  quiet_start: string | null;
+  quiet_end: string | null;
+  break_every: number;
+  blocked_words: string;
 }
 
 export function findUserByEmail(db: Db, email: string): UserRow | undefined {
@@ -51,6 +55,14 @@ export function effectiveDailyLimit(db: Db, row: UserRow, today: string): number
   return row.daily_limit;
 }
 
+export function quietHoursOf(row: UserRow): QuietHours | null {
+  return row.quiet_start && row.quiet_end ? { start: row.quiet_start, end: row.quiet_end } : null;
+}
+
+export function blockedWordsOf(row: UserRow): string[] {
+  return JSON.parse(row.blocked_words) as string[];
+}
+
 export function toUser(db: Db, row: UserRow, now: Date): User {
   const limit = effectiveDailyLimit(db, row, dayKey(now, row.timezone));
   return {
@@ -62,6 +74,9 @@ export function toUser(db: Db, row: UserRow, now: Date): User {
     timezone: row.timezone,
     dailyLimit: limit,
     pendingDailyLimit: row.pending_daily_limit,
+    quietHours: quietHoursOf(row),
+    breakEvery: row.break_every,
+    blockedWords: blockedWordsOf(row),
     topics: getUserTopics(db, row.id).map((t) => t.topicId),
   };
 }

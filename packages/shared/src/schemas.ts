@@ -1,5 +1,13 @@
 import { z } from "zod";
-import { DAILY_LIMIT_MAX, DAILY_LIMIT_MIN, MAX_TOPICS, isValidTimeZone } from "./limits";
+import {
+  BREAK_EVERY_OPTIONS,
+  DAILY_LIMIT_MAX,
+  DAILY_LIMIT_MIN,
+  MAX_BLOCKED_WORDS,
+  MAX_TOPICS,
+  isValidTimeZone,
+} from "./limits";
+import type { FilterReason } from "./filter";
 import { TOPIC_IDS } from "./topics";
 
 export const emailSchema = z.string().trim().toLowerCase().max(254).pipe(z.email());
@@ -41,11 +49,26 @@ export const interestsSchema = z.object({
 });
 export type InterestsInput = z.input<typeof interestsSchema>;
 
+const timeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use HH:MM (24-hour)");
+
+export const quietHoursSchema = z
+  .object({ start: timeSchema, end: timeSchema })
+  .refine((q) => q.start !== q.end, { message: "Start and end must differ" });
+
+export const blockedWordsSchema = z
+  .array(z.string().trim().toLowerCase().min(2, "Words need at least 2 characters").max(40))
+  .max(MAX_BLOCKED_WORDS, `At most ${MAX_BLOCKED_WORDS} blocked words`)
+  .transform((ws) => [...new Set(ws)]);
+
 export const settingsSchema = z
   .object({
     displayName: displayNameSchema,
     dailyLimit: z.number().int().min(DAILY_LIMIT_MIN).max(DAILY_LIMIT_MAX),
     timezone: timeZoneSchema,
+    /** null turns quiet hours off. */
+    quietHours: quietHoursSchema.nullable(),
+    breakEvery: z.union(BREAK_EVERY_OPTIONS.map((n) => z.literal(n))),
+    blockedWords: blockedWordsSchema,
   })
   .partial();
 export type SettingsInput = z.input<typeof settingsSchema>;
@@ -85,3 +108,21 @@ export const changeEmailSchema = z.object({
   password: z.string().min(1).max(200),
 });
 export type ChangeEmailInput = z.input<typeof changeEmailSchema>;
+
+/** What a person can report a reel for: the filter's own categories, or something else. */
+export const REPORT_REASONS = [
+  "politics",
+  "distressing",
+  "outrage",
+  "clickbait",
+  "low-effort",
+  "other",
+] as const satisfies readonly (FilterReason | "other")[];
+export type ReportReason = (typeof REPORT_REASONS)[number];
+
+export const reportSchema = z.object({
+  videoId: z.string().min(1).max(64),
+  reason: z.enum(REPORT_REASONS),
+  note: z.string().trim().max(500).optional(),
+});
+export type ReportInput = z.input<typeof reportSchema>;
