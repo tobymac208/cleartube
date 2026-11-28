@@ -8,6 +8,7 @@ export const testUser: User = {
   id: 1,
   email: "ada@example.com",
   emailVerified: true,
+  isAdmin: false,
   pendingEmail: null,
   displayName: "Ada",
   timezone: "UTC",

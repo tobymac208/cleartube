@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes } from "react-router";
-import { PublicOnly, RequireAuth, RequireTopics } from "./components/guards";
+import { PublicOnly, RequireAdmin, RequireAuth, RequireTopics } from "./components/guards";
+import { AdminPage } from "./pages/AdminPage";
 import { Layout } from "./components/Layout";
 import { FeedPage } from "./pages/FeedPage";
 import { FilterPage } from "./pages/FilterPage";
@@ -29,6 +30,9 @@ export function App() {
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/filter" element={<FilterPage />} />
           <Route path="/week" element={<WeekPage />} />
+          <Route element={<RequireAdmin />}>
+            <Route path="/admin" element={<AdminPage />} />
+          </Route>
           <Route element={<RequireTopics />}>
             <Route path="/feed" element={<FeedPage />} />
           </Route>

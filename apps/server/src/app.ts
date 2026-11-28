@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { csrf } from "hono/csrf";
@@ -7,11 +8,15 @@ import { serveStatic } from "@hono/node-server/serve-static";
 import { TOPICS } from "@cleartube/shared";
 import type { Config } from "./config";
 import { Catalog } from "./content/catalog";
+import { QuotaTracker } from "./content/quota";
 import type { VideoProvider } from "./content/types";
 import type { Db } from "./db";
 import type { Mailer, MailMessage } from "./mail/mailer";
 import { FeedService } from "./feed/service";
 import { jsonError, type AppEnv } from "./http";
+import { silentLogger, type Logger } from "./logger";
+import { adminRoutes } from "./routes/admin";
+import { configureAdmins } from "./users";
 import { accountRoutes } from "./routes/account";
 import { authRoutes } from "./routes/auth";
 import { feedRoutes } from "./routes/feed";
@@ -27,12 +32,16 @@ export interface AppDeps {
   /** Override scrypt cost (tests use cheap parameters). */
   passwordParams?: { N: number; r: number; p: number };
   authRateLimit?: { max: number; windowMs: number };
-  log?: (msg: string, err?: unknown) => void;
+  logger?: Logger;
+  /** Shared with the YouTube provider so every request's cost is recorded. */
+  quota?: QuotaTracker;
 }
 
 /** Dependencies after defaults are filled in; what route modules receive. */
 export interface AppContext extends AppDeps {
   now: () => Date;
+  logger: Logger;
+  quota: QuotaTracker;
   catalog: Catalog;
   feed: FeedService;
   /**
@@ -46,19 +55,27 @@ export interface AppContext extends AppDeps {
 
 export function createApp(deps: AppDeps) {
   const now = deps.now ?? (() => new Date());
-  const log = deps.log ?? ((msg: string, err?: unknown) => console.error(msg, err));
+  const logger = deps.logger ?? silentLogger;
+  const quota = deps.quota ?? new QuotaTracker(deps.db, now, deps.config.youtubeDailyQuota);
+  configureAdmins(deps.config.adminEmails);
   const catalog = new Catalog(deps.db, deps.provider, {
     cacheMs: deps.config.contentCacheHours * 60 * 60 * 1000,
     now: () => now().getTime(),
-    log,
+    logger,
+    budget: quota,
   });
   const ctx: AppContext = {
     ...deps,
     now,
+    logger,
+    quota,
     catalog,
     feed: new FeedService(deps.db, catalog, now, deps.rng),
     sendMail: (message) => {
-      deps.mailer.send(message).catch((err: unknown) => log(`email to ${message.to} failed`, err));
+      // The recipient isn't logged: addresses are personal data.
+      deps.mailer
+        .send(message)
+        .catch((err: unknown) => logger.error("email failed", { subject: message.subject, err }));
     },
     appUrl: (path, params = {}) => {
       const url = new URL(path, deps.config.appOrigin);
@@ -68,6 +85,25 @@ export function createApp(deps: AppDeps) {
   };
 
   const app = new Hono<AppEnv>();
+
+  // Request IDs and one structured log line per API request. Only the path is
+  // logged, never the query string, body or cookies.
+  app.use("/api/*", async (c, next) => {
+    const incoming = c.req.header("x-request-id");
+    const requestId = incoming && /^[\w-]{1,64}$/.test(incoming) ? incoming : randomUUID();
+    c.set("requestId", requestId);
+    c.header("X-Request-Id", requestId);
+    const start = performance.now();
+    await next();
+    logger.info("request", {
+      requestId,
+      method: c.req.method,
+      path: c.req.path,
+      status: c.res.status,
+      ms: Math.round(performance.now() - start),
+      userId: c.get("userId"),
+    });
+  });
 
   app.use(
     "*",
@@ -98,6 +134,7 @@ export function createApp(deps: AppDeps) {
   app.route("/api/auth", accountRoutes(ctx));
   app.route("/api/me", meRoutes(ctx));
   app.route("/api/feed", feedRoutes(ctx));
+  app.route("/api/admin", adminRoutes(ctx));
   app.all("/api/*", (c) => jsonError(c, 404, "Not found"));
 
   // In production the API also serves the built web app (single container).
@@ -111,7 +148,7 @@ export function createApp(deps: AppDeps) {
     if (err instanceof HTTPException) {
       return c.json({ error: err.message || "Request rejected" }, err.status);
     }
-    log("unhandled error", err);
+    logger.error("unhandled error", { requestId: c.get("requestId"), path: c.req.path, err });
     return c.json({ error: "Something went wrong" }, 500);
   });
 

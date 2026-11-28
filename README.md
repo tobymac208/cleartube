@@ -75,6 +75,9 @@ what the API would.
 | `WEB_DIST_PATH`       | (empty)                          | Serve the built web app from the API              |
 | `SMTP_URL`            | (empty)                          | Any SMTP provider; empty prints emails to the log |
 | `MAIL_FROM`           | `ClearTube <no-reply@localhost>` | Sender address                                    |
+| `ADMIN_EMAILS`        | (empty)                          | Comma-separated; verified accounts get `/admin`   |
+| `YOUTUBE_DAILY_QUOTA` | `10000`                          | Refreshes stop before exceeding it                |
+| `LOG_LEVEL`           | `info`                           | JSON logs: `debug`, `info`, `warn`, `error`       |
 
 ## CI/CD
 

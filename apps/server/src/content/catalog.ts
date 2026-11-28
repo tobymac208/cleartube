@@ -6,6 +6,7 @@ import {
   type Video,
 } from "@cleartube/shared";
 import type { Db } from "../db";
+import { silentLogger, type Logger } from "../logger";
 import type { RawVideo, VideoProvider } from "./types";
 
 interface VideoRow {
@@ -28,7 +29,9 @@ export interface CatalogOptions {
   /** A topic someone has run out of can be refreshed early, but not more often than this. */
   minRefreshMs?: number;
   now?: () => number;
-  log?: (msg: string, err?: unknown) => void;
+  logger?: Logger;
+  /** Remaining quota; refreshes that would exceed it are skipped. */
+  budget?: { remaining(): number };
 }
 
 /** Max unseen candidates read per topic when building a feed. */
@@ -60,7 +63,7 @@ export class Catalog {
   private readonly inFlight = new Map<TopicId, Promise<void>>();
   private readonly now: () => number;
   private readonly minRefreshMs: number;
-  private readonly log: (msg: string, err?: unknown) => void;
+  private readonly logger: Logger;
 
   constructor(
     private readonly db: Db,
@@ -69,7 +72,7 @@ export class Catalog {
   ) {
     this.now = opts.now ?? Date.now;
     this.minRefreshMs = opts.minRefreshMs ?? 60 * 60 * 1000;
-    this.log = opts.log ?? ((msg, err) => console.error(msg, err));
+    this.logger = opts.logger ?? silentLogger;
   }
 
   /**
@@ -94,7 +97,7 @@ export class Catalog {
     const existing = this.inFlight.get(topicId);
     if (existing) return existing;
     const p = this.doRefresh(topicId)
-      .catch((err: unknown) => this.log(`content refresh failed for ${topicId}`, err))
+      .catch((err: unknown) => this.logger.error("content refresh failed", { topicId, err }))
       .finally(() => this.inFlight.delete(topicId));
     this.inFlight.set(topicId, p);
     return p;
@@ -108,13 +111,23 @@ export class Catalog {
       .get(topicId) as { fetch_count: number } | undefined;
     const attempt = state?.fetch_count ?? 0;
 
+    const cost = this.provider.costPerSearch;
+    if (cost && this.opts.budget && this.opts.budget.remaining() < cost) {
+      // Keep serving cached content rather than exceeding the daily quota.
+      this.logger.warn("youtube quota exhausted, skipping refresh", { topicId });
+      return;
+    }
+
     const raw = await this.provider.search(topic, attempt);
     const now = this.now();
-    this.store(
+    // Admin terms are applied only when serving, so removing one is fully reversible.
+    const kept = raw.filter((v) => passesFilter(v));
+    this.store(topicId, kept, now);
+    this.logger.info("content refreshed", {
       topicId,
-      raw.filter((v) => passesFilter(v)),
-      now,
-    );
+      fetched: raw.length,
+      kept: kept.length,
+    });
     this.db
       .prepare(
         `INSERT INTO topic_fetches (topic_id, fetched_at, fetch_count) VALUES (?, ?, 1)
@@ -155,14 +168,21 @@ export class Catalog {
   unseenCandidates(
     userId: number,
     topicIds: TopicId[],
-    customTerms: readonly string[] = [],
+    userTerms: readonly string[] = [],
   ): Map<TopicId, Video[]> {
-    // Also hides videos that enough different people have reported.
+    const customTerms = [...userTerms, ...this.globalTerms()];
+    // Also hides videos an admin removed, and videos enough people reported
+    // unless an admin reviewed and allowed them.
     const stmt = this.db.prepare(
       `SELECT * FROM videos v
        WHERE v.topic_id = ?
          AND NOT EXISTS (SELECT 1 FROM views w WHERE w.user_id = ? AND w.video_id = v.id)
-         AND (SELECT COUNT(*) FROM reports r WHERE r.video_id = v.id) < ?
+         AND NOT EXISTS (
+           SELECT 1 FROM video_moderation m WHERE m.video_id = v.id AND m.status = 'removed')
+         AND (
+           (SELECT COUNT(*) FROM reports r WHERE r.video_id = v.id) < ?
+           OR EXISTS (
+             SELECT 1 FROM video_moderation m WHERE m.video_id = v.id AND m.status = 'allowed'))
        ORDER BY v.fetched_at DESC, v.rowid
        LIMIT ? OFFSET ?`,
     );
@@ -198,12 +218,26 @@ export class Catalog {
     return pools;
   }
 
-  /** True once enough different people have reported a video to hide it for everyone. */
+  /**
+   * True if a video is hidden for everyone: removed by an admin, or reported by
+   * enough different people and not allowed on review.
+   */
   isHidden(id: string): boolean {
+    const decision = this.db
+      .prepare("SELECT status FROM video_moderation WHERE video_id = ?")
+      .get(id) as { status: "removed" | "allowed" } | undefined;
+    if (decision) return decision.status === "removed";
     const { n } = this.db
       .prepare("SELECT COUNT(*) AS n FROM reports WHERE video_id = ?")
       .get(id) as { n: number };
     return n >= REPORT_HIDE_THRESHOLD;
+  }
+
+  /** Filter terms added by admins, applied to everyone. */
+  globalTerms(): string[] {
+    return (this.db.prepare("SELECT term FROM filter_terms").all() as { term: string }[]).map(
+      (r) => r.term,
+    );
   }
 
   getVideo(id: string): Video | undefined {

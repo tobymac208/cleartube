@@ -126,3 +126,10 @@ export const reportSchema = z.object({
   note: z.string().trim().max(500).optional(),
 });
 export type ReportInput = z.input<typeof reportSchema>;
+
+export const moderationSchema = z.object({ decision: z.enum(["removed", "allowed"]) });
+export type ModerationInput = z.input<typeof moderationSchema>;
+
+export const adminTermSchema = z.object({
+  term: z.string().trim().toLowerCase().min(2).max(60),
+});
