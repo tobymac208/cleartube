@@ -74,6 +74,21 @@ const MIGRATIONS: string[] = [
     PRIMARY KEY (user_id, video_id)
   );
   `,
+  // 2: account recovery & verification (Phase 7)
+  `
+  ALTER TABLE users ADD COLUMN email_verified_at TEXT;
+
+  CREATE TABLE email_tokens (
+    token_hash TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    purpose TEXT NOT NULL CHECK (purpose IN ('verify_email', 'reset_password', 'change_email')),
+    new_email TEXT,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL,
+    used_at INTEGER
+  );
+  CREATE INDEX email_tokens_user ON email_tokens(user_id, purpose);
+  `,
 ];
 
 export type Db = DatabaseSync;

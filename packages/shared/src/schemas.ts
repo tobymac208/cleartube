@@ -59,3 +59,29 @@ export const feedbackSchema = z.object({
 export type FeedbackInput = z.input<typeof feedbackSchema>;
 
 export const deleteAccountSchema = z.object({ password: z.string().min(1).max(200) });
+
+/** One-time tokens from email links: 32 random bytes, base64url. */
+export const emailTokenSchema = z.string().min(20).max(100);
+
+export const forgotPasswordSchema = z.object({ email: emailSchema });
+export type ForgotPasswordInput = z.input<typeof forgotPasswordSchema>;
+
+export const resetPasswordSchema = z.object({
+  token: emailTokenSchema,
+  password: passwordSchema,
+});
+export type ResetPasswordInput = z.input<typeof resetPasswordSchema>;
+
+export const confirmEmailSchema = z.object({ token: emailTokenSchema });
+
+export const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1).max(200),
+  newPassword: passwordSchema,
+});
+export type ChangePasswordInput = z.input<typeof changePasswordSchema>;
+
+export const changeEmailSchema = z.object({
+  newEmail: emailSchema,
+  password: z.string().min(1).max(200),
+});
+export type ChangeEmailInput = z.input<typeof changeEmailSchema>;

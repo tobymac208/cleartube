@@ -65,14 +65,16 @@ what the API would.
 
 ## Configuration
 
-| Variable              | Default                   | Notes                                       |
-| --------------------- | ------------------------- | ------------------------------------------- |
-| `PORT`                | `8787` (`8080` in Docker) |                                             |
-| `DATABASE_PATH`       | `./cleartube.db`          | `/data/cleartube.db` in Docker (a volume)   |
-| `APP_ORIGIN`          | `http://localhost:5173`   | Origin allowed to make state-changing calls |
-| `YOUTUBE_API_KEY`     | (empty)                   | Empty means demo content                    |
-| `CONTENT_CACHE_HOURS` | `12`                      | Per-topic cache lifetime                    |
-| `WEB_DIST_PATH`       | (empty)                   | Serve the built web app from the API        |
+| Variable              | Default                          | Notes                                             |
+| --------------------- | -------------------------------- | ------------------------------------------------- |
+| `PORT`                | `8787` (`8080` in Docker)        |                                                   |
+| `DATABASE_PATH`       | `./cleartube.db`                 | `/data/cleartube.db` in Docker (a volume)         |
+| `APP_ORIGIN`          | `http://localhost:5173`          | Origin allowed to make state-changing calls       |
+| `YOUTUBE_API_KEY`     | (empty)                          | Empty means demo content                          |
+| `CONTENT_CACHE_HOURS` | `12`                             | Per-topic cache lifetime                          |
+| `WEB_DIST_PATH`       | (empty)                          | Serve the built web app from the API              |
+| `SMTP_URL`            | (empty)                          | Any SMTP provider; empty prints emails to the log |
+| `MAIL_FROM`           | `ClearTube <no-reply@localhost>` | Sender address                                    |
 
 ## CI/CD
 

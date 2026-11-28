@@ -5,6 +5,7 @@ import { loadConfig } from "./config";
 import { DemoProvider } from "./content/demo";
 import { YouTubeProvider } from "./content/youtube";
 import { openDb } from "./db";
+import { createMailer } from "./mail/mailer";
 
 const config = loadConfig();
 const db = openDb(config.databasePath);
@@ -16,7 +17,18 @@ if (!config.youtubeApiKey) {
   console.warn("YOUTUBE_API_KEY is not set: serving built-in demo content.");
 }
 
-const app = createApp({ db, config, provider });
+const mailer = createMailer(config);
+if (!config.smtpUrl) {
+  if (config.isProduction) {
+    console.error(
+      "WARNING: SMTP_URL is not set, so no emails are sent. Verification and password reset won't reach users.",
+    );
+  } else {
+    console.warn("SMTP_URL is not set: emails (with their links) are printed to this log.");
+  }
+}
+
+const app = createApp({ db, config, provider, mailer });
 
 const cleanup = setInterval(() => deleteExpiredSessions(db, Date.now()), 60 * 60 * 1000);
 cleanup.unref();

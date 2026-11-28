@@ -457,3 +457,33 @@ input[type="range"] {
 .field > label {
   display: block;
 }
+
+.banner {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  align-items: center;
+  justify-content: center;
+  padding: 0.6rem 1rem;
+  background: var(--accent-soft);
+  font-size: 0.9rem;
+  text-align: center;
+}
+.banner .link-button {
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+.stack {
+  display: grid;
+  gap: 0.9rem;
+  justify-items: start;
+  justify-self: stretch;
+}
+.stack > .field {
+  justify-self: stretch;
+}
+.card > .field {
+  justify-self: stretch;
+}

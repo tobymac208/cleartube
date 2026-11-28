@@ -7,6 +7,7 @@ import { createSession, deleteSession, SESSION_COOKIE } from "../auth/sessions";
 import type { AppContext } from "../app";
 import { jsonError, parseBody, rateLimit, requireAuth, type AppEnv } from "../http";
 import { findUserByEmail, findUserRow, toUser } from "../users";
+import { sendVerificationEmail } from "./account";
 
 export function authRoutes(deps: AppContext) {
   const { db, now, config } = deps;
@@ -43,6 +44,7 @@ export function authRoutes(deps: AppContext) {
       )
       .run(email, passwordHash, displayName, timezone ?? "UTC", DAILY_LIMIT_DEFAULT);
     const userId = Number(result.lastInsertRowid);
+    sendVerificationEmail(deps, userId);
     startSession(c, userId);
     return c.json({ user: toUser(db, findUserRow(db, userId)!, now()) }, 201);
   });
