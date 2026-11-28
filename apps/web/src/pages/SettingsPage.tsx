@@ -239,6 +239,7 @@ function EmailSection() {
           <button
             type="button"
             className="link-button"
+            disabled={saver.busy}
             onClick={() =>
               void saver.run(
                 async () => setUser(await api.cancelEmailChange()),

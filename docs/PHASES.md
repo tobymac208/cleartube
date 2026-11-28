@@ -172,6 +172,12 @@ and get back into their account.
   change can be cancelled, and confirming fails if the address was taken in the
   meantime.
 - **Sign out everywhere** revokes every session.
+- **Credential changes void outstanding links:** a password reset or change
+  cancels pending reset links and email changes; confirming a new email voids
+  links sent to the old address. Concurrent password changes can't overwrite
+  each other.
+- In production without `SMTP_URL`, emails are dropped and only their subject is
+  logged, never the links (the console mailer is development-only).
 - Tokens are removed from the address bar as soon as a page reads them, and
   `Referrer-Policy: no-referrer` stops them leaking to other sites.
 

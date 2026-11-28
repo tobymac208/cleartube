@@ -16,9 +16,9 @@ export function App() {
       <Route element={<PublicOnly />}>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
-        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       </Route>
-      {/* Emailed links work whether or not this browser is signed in. */}
+      {/* Recovery pages and emailed links work whether or not this browser is signed in. */}
+      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route path="/verify-email" element={<VerifyEmailPage />} />
       <Route element={<RequireAuth />}>

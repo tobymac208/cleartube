@@ -306,3 +306,113 @@ describe("sign out everywhere", () => {
     expect((await t.request("GET", "/api/auth/me")).status).toBe(401);
   });
 });
+
+describe("credential changes revoke outstanding links", () => {
+  const ATTACKER_EMAIL = "attacker@evil.example";
+
+  /** An attacker who knows the current password starts moving the account to their address. */
+  async function attackerStartsEmailChange(t: Awaited<ReturnType<typeof setup>>) {
+    const r = await t.request("POST", "/api/me/email", {
+      newEmail: ATTACKER_EMAIL,
+      password: PASSWORD,
+    });
+    expect(r.status).toBe(202);
+    return t.mailer.tokenFor(ATTACKER_EMAIL)!;
+  }
+
+  it("a password reset cancels a pending email change", async () => {
+    const t = await setup();
+    const attackerToken = await attackerStartsEmailChange(t);
+
+    t.setClock(new Date("2026-06-01T12:05:00Z"));
+    await t.request("POST", "/api/auth/password/forgot", { email: EMAIL });
+    await t.request("POST", "/api/auth/password/reset", {
+      token: t.mailer.tokenFor(EMAIL)!,
+      password: NEW_PASSWORD,
+    });
+
+    expect(
+      (await t.request("POST", "/api/auth/email/confirm", { token: attackerToken })).status,
+    ).toBe(400);
+    const { email } = t.db.prepare("SELECT email FROM users").get() as { email: string };
+    expect(email).toBe(EMAIL);
+  });
+
+  it("a password change cancels a pending email change", async () => {
+    const t = await setup();
+    const attackerToken = await attackerStartsEmailChange(t);
+    await t.request("POST", "/api/me/password", {
+      currentPassword: PASSWORD,
+      newPassword: NEW_PASSWORD,
+    });
+    expect(
+      (await t.request("POST", "/api/auth/email/confirm", { token: attackerToken })).status,
+    ).toBe(400);
+  });
+
+  it("an email change voids reset links sent to the old address", async () => {
+    const t = await setup();
+    await t.request("POST", "/api/auth/password/forgot", { email: EMAIL });
+    const oldResetLink = t.mailer.tokenFor(EMAIL)!;
+
+    await t.request("POST", "/api/me/email", { newEmail: "ada@new.example", password: PASSWORD });
+    await t.request("POST", "/api/auth/email/confirm", {
+      token: t.mailer.tokenFor("ada@new.example")!,
+    });
+
+    expect(
+      (
+        await t.request("POST", "/api/auth/password/reset", {
+          token: oldResetLink,
+          password: "attacker password",
+        })
+      ).status,
+    ).toBe(400);
+
+    // A reset link sent to the new address afterwards still works.
+    t.setClock(new Date("2026-06-01T12:05:00Z"));
+    await t.request("POST", "/api/auth/password/forgot", { email: "ada@new.example" });
+    expect(
+      (
+        await t.request("POST", "/api/auth/password/reset", {
+          token: t.mailer.tokenFor("ada@new.example")!,
+          password: NEW_PASSWORD,
+        })
+      ).status,
+    ).toBe(204);
+  });
+
+  it("two simultaneous password changes can't overwrite each other", async () => {
+    const t = await setup();
+    const [a, b] = await Promise.all([
+      t.request("POST", "/api/me/password", {
+        currentPassword: PASSWORD,
+        newPassword: "first new passphrase",
+      }),
+      t.request("POST", "/api/me/password", {
+        currentPassword: PASSWORD,
+        newPassword: "second new passphrase",
+      }),
+    ]);
+    expect([a.status, b.status].sort()).toEqual([204, 409]);
+    expect((await t.request("GET", "/api/auth/me")).status).toBe(200);
+
+    const winner = a.status === 204 ? "first new passphrase" : "second new passphrase";
+    t.clearCookies();
+    expect(
+      (await t.request("POST", "/api/auth/login", { email: EMAIL, password: winner })).status,
+    ).toBe(200);
+  });
+
+  it("an early repeat email-change request is refused without voiding the first link", async () => {
+    const t = await setup();
+    await t.request("POST", "/api/me/email", { newEmail: "ada@new.example", password: PASSWORD });
+    const first = t.mailer.tokenFor("ada@new.example")!;
+    const repeat = await t.request("POST", "/api/me/email", {
+      newEmail: "ada@new.example",
+      password: PASSWORD,
+    });
+    expect(repeat.status).toBe(429);
+    expect((await t.request("POST", "/api/auth/email/confirm", { token: first })).status).toBe(200);
+  });
+});

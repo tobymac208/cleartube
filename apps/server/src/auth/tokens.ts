@@ -90,3 +90,19 @@ export function pendingEmailChange(db: Db, userId: number, now: number): string 
     .get(userId, now) as { new_email: string } | undefined;
   return row?.new_email ?? null;
 }
+
+/**
+ * Void a user's unused links of the given purposes. Every credential change
+ * calls this so that a link issued under the old credentials (or to the old
+ * address) can't be used afterwards.
+ */
+export function revokeEmailTokens(
+  db: Db,
+  userId: number,
+  purposes: readonly EmailTokenPurpose[],
+): void {
+  const placeholders = purposes.map(() => "?").join(",");
+  db.prepare(
+    `DELETE FROM email_tokens WHERE user_id = ? AND used_at IS NULL AND purpose IN (${placeholders})`,
+  ).run(userId, ...purposes);
+}

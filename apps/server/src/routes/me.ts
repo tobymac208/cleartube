@@ -10,7 +10,12 @@ import {
 } from "@cleartube/shared";
 import { hashPassword, verifyPassword } from "../auth/password";
 import { deleteUserSessions, SESSION_COOKIE } from "../auth/sessions";
-import { issueEmailToken } from "../auth/tokens";
+import {
+  EMAIL_TOKEN_COOLDOWN_MS,
+  issueEmailToken,
+  lastIssuedAt,
+  revokeEmailTokens,
+} from "../auth/tokens";
 import type { AppContext } from "../app";
 import { transaction } from "../db";
 import { jsonError, parseBody, requireAuth, type AppEnv } from "../http";
@@ -88,7 +93,11 @@ export function meRoutes(ctx: AppContext) {
     return c.json({ user: toUser(db, findUserRow(db, userId)!, now()) });
   });
 
-  /** Change password. Every other device is signed out; this one stays signed in. */
+  /**
+   * Change password. Every other device is signed out; this one stays signed in.
+   * Outstanding reset links and pending email changes are voided, since they were
+   * authorised under the old password.
+   */
   app.post("/password", async (c) => {
     const body = await parseBody(c, changePasswordSchema);
     if (!body.ok) return body.response;
@@ -97,14 +106,20 @@ export function meRoutes(ctx: AppContext) {
       return jsonError(c, 403, "Your current password is incorrect");
     }
     const hash = await hashPassword(body.data.newPassword, ctx.passwordParams);
-    transaction(db, () => {
-      db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(hash, row.id);
-      // Any outstanding reset link was requested for the old password; void it.
-      db.prepare(
-        "DELETE FROM email_tokens WHERE user_id = ? AND purpose = 'reset_password' AND used_at IS NULL",
-      ).run(row.id);
+    const changed = transaction(db, () => {
+      // Only apply if the password is still the one we just verified: a concurrent
+      // change that committed while we were hashing must not be overwritten.
+      const { changes } = db
+        .prepare("UPDATE users SET password_hash = ? WHERE id = ? AND password_hash = ?")
+        .run(hash, row.id, row.password_hash);
+      if (changes === 0) return false;
+      revokeEmailTokens(db, row.id, ["reset_password", "change_email"]);
       deleteUserSessions(db, row.id, c.get("sessionToken"));
+      return true;
     });
+    if (!changed) {
+      return jsonError(c, 409, "Your password was just changed elsewhere. Please try again.");
+    }
     ctx.sendMail(passwordChangedNotice(row.email));
     return c.body(null, 204);
   });
@@ -125,6 +140,11 @@ export function meRoutes(ctx: AppContext) {
     if (findUserByEmail(db, newEmail)) {
       return jsonError(c, 409, "An account with that email already exists");
     }
+    // Checked before issuing, so an early repeat doesn't void the link just sent.
+    const last = lastIssuedAt(db, row.id, "change_email");
+    if (last !== null && now().getTime() - last < EMAIL_TOKEN_COOLDOWN_MS) {
+      return jsonError(c, 429, "We just sent a link. Please wait a minute before trying again.");
+    }
     const token = issueEmailToken(db, row.id, "change_email", now().getTime(), newEmail);
     ctx.sendMail(confirmEmailChangeMessage(newEmail, ctx.appUrl("/verify-email", { token })));
     ctx.sendMail(emailChangeRequestedNotice(row.email, newEmail));
@@ -133,9 +153,7 @@ export function meRoutes(ctx: AppContext) {
 
   /** Cancel a pending email change. */
   app.delete("/email/pending", (c) => {
-    db.prepare(
-      "DELETE FROM email_tokens WHERE user_id = ? AND purpose = 'change_email' AND used_at IS NULL",
-    ).run(c.get("userId"));
+    revokeEmailTokens(db, c.get("userId"), ["change_email"]);
     return c.json({ user: toUser(db, findUserRow(db, c.get("userId"))!, now()) });
   });
 

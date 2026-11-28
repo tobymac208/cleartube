@@ -26,14 +26,14 @@ export function VerifyBanner() {
       <span>
         Please confirm your email so you can recover your account if you forget your password.
       </span>
-      {message ? (
+      {/* The button stays available after an error so the person can retry. */}
+      <button type="button" className="link-button" disabled={busy} onClick={() => void resend()}>
+        Resend link
+      </button>
+      {message && (
         <span role="status" className="small">
           {message}
         </span>
-      ) : (
-        <button type="button" className="link-button" disabled={busy} onClick={() => void resend()}>
-          Resend link
-        </button>
       )}
     </div>
   );

@@ -84,6 +84,20 @@ describe("reset password", () => {
   });
 });
 
+describe("forgot password when signed in", () => {
+  it("is reachable from an expired reset link even with an active session", async () => {
+    mocked.me.mockResolvedValue(testUser);
+    mocked.resetPassword.mockRejectedValue(new ApiError(400, "This reset link has expired."));
+    renderApp(`/reset-password?token=${TOKEN}`);
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText("New password"), "a brand new passphrase");
+    await user.type(screen.getByLabelText("Confirm new password"), "a brand new passphrase");
+    await user.click(screen.getByRole("button", { name: "Set new password" }));
+    await user.click(await screen.findByRole("link", { name: /request a new link/i }));
+    expect(await screen.findByRole("heading", { name: "Reset your password" })).toBeInTheDocument();
+  });
+});
+
 describe("verify email", () => {
   it("only confirms when the button is pressed (scanners can't burn the link)", async () => {
     mocked.confirmEmail.mockResolvedValue({ ...testUser, emailVerified: true });
@@ -105,6 +119,20 @@ describe("verification banner", () => {
     await userEvent.setup().click(screen.getByRole("button", { name: "Resend link" }));
     expect(mocked.resendVerification).toHaveBeenCalled();
     await waitFor(() => expect(banner).toHaveTextContent(/sent/i));
+  });
+
+  it("keeps the resend button after a failure so it can be retried", async () => {
+    mocked.me.mockResolvedValue({ ...testUser, emailVerified: false });
+    mocked.resendVerification
+      .mockRejectedValueOnce(new ApiError(500, "Couldn't send"))
+      .mockResolvedValueOnce(undefined);
+    renderApp("/settings");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Resend link" }));
+    expect(await screen.findByText("Couldn't send")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Resend link" }));
+    expect(await screen.findByText(/sent\. check/i)).toBeInTheDocument();
+    expect(mocked.resendVerification).toHaveBeenCalledTimes(2);
   });
 
   it("isn't shown once verified", async () => {
@@ -151,6 +179,23 @@ describe("settings: security", () => {
       password: "correct horse battery",
     });
     expect(await screen.findByText(/waiting for/i)).toHaveTextContent("ada@new.example");
+  });
+
+  it("disables Cancel while an email change is in flight", async () => {
+    let finish!: (u: typeof testUser) => void;
+    mocked.me.mockResolvedValue({ ...testUser, pendingEmail: "old@pending.example" });
+    mocked.changeEmail.mockReturnValue(new Promise((r) => (finish = r)));
+    renderApp("/settings");
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText("New email"), "ada@new.example");
+    await user.type(
+      screen.getByLabelText("Current password", { selector: "#field-emailPassword" }),
+      "correct horse battery",
+    );
+    await user.click(screen.getByRole("button", { name: "Change email" }));
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
+    finish({ ...testUser, pendingEmail: "ada@new.example" });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Cancel" })).toBeEnabled());
   });
 
   it("signs out everywhere", async () => {

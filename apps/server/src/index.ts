@@ -5,7 +5,7 @@ import { loadConfig } from "./config";
 import { DemoProvider } from "./content/demo";
 import { YouTubeProvider } from "./content/youtube";
 import { openDb } from "./db";
-import { ConsoleMailer, SmtpMailer } from "./mail/mailer";
+import { createMailer } from "./mail/mailer";
 
 const config = loadConfig();
 const db = openDb(config.databasePath);
@@ -17,13 +17,15 @@ if (!config.youtubeApiKey) {
   console.warn("YOUTUBE_API_KEY is not set: serving built-in demo content.");
 }
 
-const mailer = config.smtpUrl
-  ? new SmtpMailer(config.smtpUrl, config.mailFrom)
-  : new ConsoleMailer();
+const mailer = createMailer(config);
 if (!config.smtpUrl) {
-  const msg = "SMTP_URL is not set: emails (verification, password reset) are printed to this log.";
-  if (config.isProduction) console.error(`WARNING: ${msg} Account recovery won't reach users.`);
-  else console.warn(msg);
+  if (config.isProduction) {
+    console.error(
+      "WARNING: SMTP_URL is not set, so no emails are sent. Verification and password reset won't reach users.",
+    );
+  } else {
+    console.warn("SMTP_URL is not set: emails (with their links) are printed to this log.");
+  }
 }
 
 const app = createApp({ db, config, provider, mailer });

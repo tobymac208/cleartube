@@ -8,6 +8,7 @@ import {
   EMAIL_TOKEN_COOLDOWN_MS,
   issueEmailToken,
   lastIssuedAt,
+  revokeEmailTokens,
 } from "../auth/tokens";
 import type { AppContext } from "../app";
 import { transaction } from "../db";
@@ -62,7 +63,8 @@ export function accountRoutes(ctx: AppContext) {
   /**
    * Set a new password from an emailed link. The token works once; every session
    * is signed out, and the email counts as verified (the person proved they
-   * receive mail there).
+   * receive mail there). Pending email changes are cancelled too: one started by
+   * someone who knew the old password must not survive recovery.
    */
   app.post("/password/reset", tokenLimiter, async (c) => {
     const body = await parseBody(c, resetPasswordSchema);
@@ -78,9 +80,7 @@ export function accountRoutes(ctx: AppContext) {
            email_verified_at = COALESCE(email_verified_at, ?)
          WHERE id = ?`,
       ).run(passwordHash, new Date(t).toISOString(), used.userId);
-      db.prepare(
-        "DELETE FROM email_tokens WHERE user_id = ? AND purpose = 'reset_password' AND used_at IS NULL",
-      ).run(used.userId);
+      revokeEmailTokens(db, used.userId, ["reset_password", "change_email"]);
       deleteUserSessions(db, used.userId);
       return used.userId;
     });
@@ -112,6 +112,8 @@ export function accountRoutes(ctx: AppContext) {
           verifiedAt,
           used.userId,
         );
+        // Links already sent to the old address must stop working.
+        revokeEmailTokens(db, used.userId, ["reset_password", "verify_email", "change_email"]);
       } else {
         db.prepare(
           "UPDATE users SET email_verified_at = COALESCE(email_verified_at, ?) WHERE id = ?",

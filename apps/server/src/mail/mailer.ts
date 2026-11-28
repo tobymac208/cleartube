@@ -29,7 +29,36 @@ export class SmtpMailer implements Mailer {
   }
 }
 
-/** Development: print emails (including their links) to the server log instead of sending. */
+/**
+ * Production without SMTP: drop emails. Only the subject is logged, never the
+ * recipient or body, because bodies carry account-recovery links and anyone
+ * with log access could use them to take over an account.
+ */
+export class SuppressingMailer implements Mailer {
+  readonly name = "suppressed";
+
+  constructor(private readonly log: (msg: string) => void = console.error) {}
+
+  send(message: MailMessage): Promise<void> {
+    this.log(`Email not sent (SMTP_URL is not configured): "${message.subject}"`);
+    return Promise.resolve();
+  }
+}
+
+/**
+ * Pick the mailer for a configuration. The console mailer prints links, so it is
+ * only ever used outside production.
+ */
+export function createMailer(config: {
+  smtpUrl: string | undefined;
+  mailFrom: string;
+  isProduction: boolean;
+}): Mailer {
+  if (config.smtpUrl) return new SmtpMailer(config.smtpUrl, config.mailFrom);
+  return config.isProduction ? new SuppressingMailer() : new ConsoleMailer();
+}
+
+/** Development only: print emails (including their links) to the server log instead of sending. */
 export class ConsoleMailer implements Mailer {
   readonly name = "console";
 
