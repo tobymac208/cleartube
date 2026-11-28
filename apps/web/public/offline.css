@@ -1,0 +1,25 @@
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, sans-serif;
+  background: #f6f4ef;
+  color: #1f2328;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    background: #16181d;
+    color: #e6e4df;
+  }
+  a {
+    color: #6fb3a1;
+  }
+}
+main {
+  min-height: 100dvh;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  padding: 1rem;
+}
+a {
+  color: #3d7a6b;
+}

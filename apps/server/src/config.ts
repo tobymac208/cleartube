@@ -3,6 +3,8 @@ export interface Config {
   databasePath: string;
   /** Public origin of the web app; mutating requests from other origins are rejected. */
   appOrigin: string;
+  /** WebAuthn relying-party ID: the app's hostname. Passkeys are bound to it. */
+  rpId: string;
   youtubeApiKey: string | undefined;
   contentCacheHours: number;
   /** YouTube Data API units available per day (the default project quota is 10,000). */
@@ -27,6 +29,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     port: Number(env.PORT ?? 8787),
     databasePath: env.DATABASE_PATH ?? "./cleartube.db",
     appOrigin: env.APP_ORIGIN ?? "http://localhost:5173",
+    rpId: new URL(env.APP_ORIGIN ?? "http://localhost:5173").hostname,
     youtubeApiKey: env.YOUTUBE_API_KEY || undefined,
     contentCacheHours: Number(env.CONTENT_CACHE_HOURS ?? 12),
     youtubeDailyQuota: Number(env.YOUTUBE_DAILY_QUOTA ?? 10_000),

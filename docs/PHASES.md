@@ -260,10 +260,30 @@ deploy webhook and verifies `/api/health`; Dependabot.
   still applied), and forgot password. A separate CI job runs them and uploads
   traces on failure.
 
+**Done (stage 3, passkeys, PWA & accessibility):**
+
+- **Passkeys (WebAuthn)** via `@simplewebauthn`: add or remove them in Settings
+  (up to 10), and use "Sign in with a passkey" on the sign-in page. Discoverable
+  credentials, so no email is needed first. Challenges are single-use, bound to
+  the account that requested them, and expire after 5 minutes; signature
+  counters are tracked. Passkeys are bound to the hostname in `APP_ORIGIN`.
+  Passwords keep working alongside them.
+- **Installable PWA:** web app manifest, PNG and maskable icons, and a minimal
+  service worker. Pages are network-first with an offline fallback, and hashed
+  assets are cache-first. The API and YouTube embeds are never cached.
+- **Accessibility:** skip-to-content link, `<main>` landmarks on every page,
+  descriptive page titles, and focus moved to the content on navigation; a
+  darker accent shade for text on tinted backgrounds (WCAG AA contrast).
+- Exit criteria: server passkey-flow tests
+  (`apps/server/src/routes/passkeys.test.ts`), web tests
+  (`apps/web/src/passkeys.test.tsx`), and end-to-end tests
+  (`apps/e2e/tests/passkeys-a11y.spec.ts`): a real passkey registration and
+  sign-in using Chromium's virtual authenticator, axe WCAG 2.2 AA scans of the
+  main pages, the PWA manifest and service worker, and keyboard navigation.
+
 **Next:**
 
 - Postgres (and Redis for rate limiting) for running more than one instance.
 - Error tracking and uptime alerts.
-- Passkeys (WebAuthn) as a passwordless sign-in option.
-- Accessibility audit (WCAG 2.2 AA) and a PWA/mobile shell.
+- A manual screen-reader pass (VoiceOver, NVDA) to complement the automated checks.
 - YouTube API Services compliance review before requesting more quota.

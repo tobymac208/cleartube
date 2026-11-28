@@ -6,6 +6,7 @@ import type {
   FeedbackInput,
   FeedResponse,
   InterestsInput,
+  Passkey,
   LoginInput,
   RegisterInput,
   ReportedReel,
@@ -77,6 +78,19 @@ export const api = {
   today: () => request<TodaySummary>("GET", "/feed/today"),
   report: (input: ReportInput) => request<void>("POST", "/feed/reports", input),
   week: () => request<WeekSummary>("GET", "/feed/week"),
+
+  passkeys: {
+    list: () => request<{ passkeys: Passkey[] }>("GET", "/me/passkeys").then((r) => r.passkeys),
+    registrationOptions: () =>
+      request<{ challengeId: string; options: unknown }>("POST", "/me/passkeys/options"),
+    register: (input: { challengeId: string; response: unknown; name: string }) =>
+      request<{ passkey: Passkey }>("POST", "/me/passkeys", input).then((r) => r.passkey),
+    remove: (id: string) => request<void>("DELETE", `/me/passkeys/${encodeURIComponent(id)}`),
+    loginOptions: () =>
+      request<{ challengeId: string; options: unknown }>("POST", "/auth/passkey/options"),
+    login: (input: { challengeId: string; response: unknown }) =>
+      request<{ user: User }>("POST", "/auth/passkey/login", input).then((r) => r.user),
+  },
 
   admin: {
     stats: () => request<AdminStats>("GET", "/admin/stats"),

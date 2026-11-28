@@ -11,6 +11,8 @@
   --accent: #3d7a6b;
   --accent-text: #ffffff;
   --accent-soft: #e3efeb;
+  /* Accent for text on --accent-soft (WCAG AA 4.5:1). */
+  --accent-strong: #2c5c4f;
   --error: #9a3b2e;
   --success: #2f6b4f;
   --radius: 14px;
@@ -39,6 +41,7 @@
     --accent: #6fb3a1;
     --accent-text: #10241f;
     --accent-soft: #23352f;
+    --accent-strong: #9ad6c4;
     --error: #e59a8c;
     --success: #8fcfb0;
     --shadow: none;
@@ -214,7 +217,7 @@ input[type="range"] {
 }
 .badge.subtle {
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-strong);
 }
 
 /* Layout */
@@ -470,7 +473,7 @@ input[type="range"] {
   text-align: center;
 }
 .banner .link-button {
-  color: var(--accent);
+  color: var(--accent-strong);
   font-weight: 600;
   text-decoration: underline;
 }
@@ -625,4 +628,41 @@ label.radio input {
 .notes {
   margin: 0 0 0.6rem;
   padding-left: 1.1rem;
+}
+
+.passkey-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  display: grid;
+  gap: 0.4rem;
+}
+.passkey-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+.auth-card > button:not(.primary) {
+  justify-self: stretch;
+}
+
+/* Accessibility */
+.skip-link {
+  position: absolute;
+  left: 0.75rem;
+  top: -3rem;
+  z-index: 10;
+  padding: 0.5rem 1rem;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+.skip-link:focus {
+  top: 0.75rem;
+}
+main:focus {
+  outline: none;
 }

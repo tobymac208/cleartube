@@ -33,7 +33,7 @@ export function VerifyEmailPage() {
   }
 
   return (
-    <div className="auth-page">
+    <main className="auth-page">
       <div className="card auth-card">
         <Logo />
         {!token ? (
@@ -69,6 +69,6 @@ export function VerifyEmailPage() {
           </>
         )}
       </div>
-    </div>
+    </main>
   );
 }

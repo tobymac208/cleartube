@@ -31,7 +31,7 @@ export function ForgotPasswordPage() {
   }
 
   return (
-    <div className="auth-page">
+    <main className="auth-page">
       <form className="card auth-card" onSubmit={(e) => void onSubmit(e)} noValidate>
         <Logo />
         <h1>Reset your password</h1>
@@ -58,6 +58,6 @@ export function ForgotPasswordPage() {
           <Link to="/login">Back to sign in</Link>
         </p>
       </form>
-    </div>
+    </main>
   );
 }

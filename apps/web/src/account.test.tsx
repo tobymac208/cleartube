@@ -7,19 +7,16 @@ import { renderApp, testUser } from "./test/render";
 
 vi.mock("./api", async (importOriginal) => {
   const mod = await importOriginal<typeof ApiModule>();
-  return {
-    ...mod,
-    api: Object.fromEntries(
-      Object.keys(mod.api).map((k) => [k, vi.fn()]),
-    ) as unknown as typeof mod.api,
-  };
+  const { deepMock } = await import("./test/apiMock");
+  return { ...mod, api: deepMock(mod.api) };
 });
 
-const mocked = vi.mocked(api);
+const mocked = vi.mocked(api, { deep: true });
 const TOKEN = "t".repeat(43);
 
 beforeEach(() => {
   vi.resetAllMocks();
+  mocked.passkeys.list.mockResolvedValue([]);
   mocked.me.mockRejectedValue(new ApiError(401, "Not signed in"));
 });
 
@@ -144,7 +141,9 @@ describe("verification banner", () => {
 });
 
 describe("settings: security", () => {
-  beforeEach(() => mocked.me.mockResolvedValue(testUser));
+  beforeEach(() => {
+    mocked.me.mockResolvedValue(testUser);
+  });
 
   it("changes the password", async () => {
     mocked.changePassword.mockResolvedValue(undefined);

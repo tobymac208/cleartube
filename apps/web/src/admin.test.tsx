@@ -7,17 +7,15 @@ import { renderApp, testUser } from "./test/render";
 
 vi.mock("./api", async (importOriginal) => {
   const mod = await importOriginal<typeof ApiModule>();
-  const fns = (o: object) => Object.fromEntries(Object.keys(o).map((k) => [k, vi.fn()]));
-  return {
-    ...mod,
-    api: { ...fns(mod.api), admin: fns(mod.api.admin) } as unknown as typeof mod.api,
-  };
+  const { deepMock } = await import("./test/apiMock");
+  return { ...mod, api: deepMock(mod.api) };
 });
 
 const mocked = vi.mocked(api, { deep: true });
 
 beforeEach(() => {
   vi.resetAllMocks();
+  mocked.passkeys.list.mockResolvedValue([]);
   mocked.admin.stats.mockResolvedValue({
     quota: { used: 303, budget: 10000, source: "youtube" },
     users: 4,

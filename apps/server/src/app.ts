@@ -21,6 +21,7 @@ import { accountRoutes } from "./routes/account";
 import { authRoutes } from "./routes/auth";
 import { feedRoutes } from "./routes/feed";
 import { meRoutes } from "./routes/me";
+import { passkeyRoutes } from "./routes/passkeys";
 
 export interface AppDeps {
   db: Db;
@@ -140,6 +141,7 @@ export function buildApp(deps: AppDeps) {
   app.route("/api/me", meRoutes(ctx));
   app.route("/api/feed", feedRoutes(ctx));
   app.route("/api/admin", adminRoutes(ctx));
+  app.route("/api", passkeyRoutes(ctx));
   app.all("/api/*", (c) => jsonError(c, 404, "Not found"));
 
   // In production the API also serves the built web app (single container).

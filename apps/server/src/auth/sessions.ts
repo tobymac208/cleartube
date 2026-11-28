@@ -1,3 +1,5 @@
+import type { Context } from "hono";
+import { setCookie } from "hono/cookie";
 import type { Db } from "../db";
 import { hashToken, newToken } from "./tokens";
 
@@ -69,4 +71,22 @@ export function sessionIsLive(db: Db, token: string, now: number): boolean {
       .prepare("SELECT 1 FROM sessions WHERE token_hash = ? AND expires_at > ?")
       .get(hashToken(token), now) !== undefined
   );
+}
+
+/** Create a session and set its cookie on the response. */
+export function startSession(
+  c: Context,
+  db: Db,
+  userId: number,
+  now: number,
+  secure: boolean,
+): void {
+  const { token, expiresAt } = createSession(db, userId, now);
+  setCookie(c, SESSION_COOKIE, token, {
+    httpOnly: true,
+    secure,
+    sameSite: "Lax",
+    path: "/",
+    expires: new Date(expiresAt),
+  });
 }

@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from "react-router";
 import { PublicOnly, RequireAdmin, RequireAuth, RequireTopics } from "./components/guards";
 import { AdminPage } from "./pages/AdminPage";
 import { Layout } from "./components/Layout";
+import { RouteAnnouncer } from "./components/RouteAnnouncer";
 import { FeedPage } from "./pages/FeedPage";
 import { FilterPage } from "./pages/FilterPage";
 import { ForgotPasswordPage } from "./pages/ForgotPasswordPage";
@@ -15,30 +16,33 @@ import { WeekPage } from "./pages/WeekPage";
 
 export function App() {
   return (
-    <Routes>
-      <Route element={<PublicOnly />}>
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/register" element={<RegisterPage />} />
-      </Route>
-      {/* Recovery pages and emailed links work whether or not this browser is signed in. */}
-      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-      <Route path="/reset-password" element={<ResetPasswordPage />} />
-      <Route path="/verify-email" element={<VerifyEmailPage />} />
-      <Route element={<RequireAuth />}>
-        <Route element={<Layout />}>
-          <Route path="/onboarding" element={<OnboardingPage />} />
-          <Route path="/settings" element={<SettingsPage />} />
-          <Route path="/filter" element={<FilterPage />} />
-          <Route path="/week" element={<WeekPage />} />
-          <Route element={<RequireAdmin />}>
-            <Route path="/admin" element={<AdminPage />} />
-          </Route>
-          <Route element={<RequireTopics />}>
-            <Route path="/feed" element={<FeedPage />} />
+    <>
+      <RouteAnnouncer />
+      <Routes>
+        <Route element={<PublicOnly />}>
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/register" element={<RegisterPage />} />
+        </Route>
+        {/* Recovery pages and emailed links work whether or not this browser is signed in. */}
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
+        <Route path="/verify-email" element={<VerifyEmailPage />} />
+        <Route element={<RequireAuth />}>
+          <Route element={<Layout />}>
+            <Route path="/onboarding" element={<OnboardingPage />} />
+            <Route path="/settings" element={<SettingsPage />} />
+            <Route path="/filter" element={<FilterPage />} />
+            <Route path="/week" element={<WeekPage />} />
+            <Route element={<RequireAdmin />}>
+              <Route path="/admin" element={<AdminPage />} />
+            </Route>
+            <Route element={<RequireTopics />}>
+              <Route path="/feed" element={<FeedPage />} />
+            </Route>
           </Route>
         </Route>
-      </Route>
-      <Route path="*" element={<Navigate to="/feed" replace />} />
-    </Routes>
+        <Route path="*" element={<Navigate to="/feed" replace />} />
+      </Routes>
+    </>
   );
 }

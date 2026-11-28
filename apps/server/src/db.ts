@@ -126,6 +126,28 @@ const MIGRATIONS: string[] = [
     units INTEGER NOT NULL
   );
   `,
+  // 5: passkeys (Phase 9)
+  `
+  CREATE TABLE passkeys (
+    id TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    public_key BLOB NOT NULL,
+    counter INTEGER NOT NULL,
+    transports TEXT NOT NULL DEFAULT '[]',
+    name TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    last_used_at INTEGER
+  );
+  CREATE INDEX passkeys_user ON passkeys(user_id);
+
+  CREATE TABLE webauthn_challenges (
+    id TEXT PRIMARY KEY,
+    user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+    challenge TEXT NOT NULL,
+    purpose TEXT NOT NULL CHECK (purpose IN ('register', 'login')),
+    expires_at INTEGER NOT NULL
+  );
+  `,
 ];
 
 export type Db = DatabaseSync;

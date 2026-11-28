@@ -1,9 +1,13 @@
 import { Hono } from "hono";
-import { deleteCookie, setCookie } from "hono/cookie";
+import { deleteCookie } from "hono/cookie";
 import type { Context } from "hono";
 import { loginSchema, registerSchema, DAILY_LIMIT_DEFAULT } from "@cleartube/shared";
 import { getDummyHash, hashPassword, verifyPassword } from "../auth/password";
-import { createSession, deleteSession, SESSION_COOKIE } from "../auth/sessions";
+import {
+  deleteSession,
+  SESSION_COOKIE,
+  startSession as startSessionCookie,
+} from "../auth/sessions";
 import type { AppContext } from "../app";
 import { jsonError, parseBody, rateLimit, requireAuth, type AppEnv } from "../http";
 import { findUserByEmail, findUserRow, toUser } from "../users";
@@ -18,16 +22,8 @@ export function authRoutes(deps: AppContext) {
     trustProxy: config.isProduction,
   });
 
-  function startSession(c: Context, userId: number) {
-    const { token, expiresAt } = createSession(db, userId, now().getTime());
-    setCookie(c, SESSION_COOKIE, token, {
-      httpOnly: true,
-      secure: config.isProduction,
-      sameSite: "Lax",
-      path: "/",
-      expires: new Date(expiresAt),
-    });
-  }
+  const startSession = (c: Context, userId: number) =>
+    startSessionCookie(c, db, userId, now().getTime(), config.isProduction);
 
   app.post("/register", limiter, async (c) => {
     const body = await parseBody(c, registerSchema);

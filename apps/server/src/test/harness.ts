@@ -10,6 +10,7 @@ export const testConfig: Config = {
   port: 0,
   databasePath: ":memory:",
   appOrigin: "http://localhost:5173",
+  rpId: "localhost",
   youtubeApiKey: undefined,
   contentCacheHours: 12,
   youtubeDailyQuota: 10_000,

@@ -2,18 +2,20 @@ import {
   BREAK_EVERY_OPTIONS,
   blockedWordsSchema,
   MAX_BLOCKED_WORDS,
+  type Passkey,
   changeEmailSchema,
   changePasswordSchema,
   DAILY_LIMIT_MAX,
   DAILY_LIMIT_MIN,
   type TopicId,
 } from "@cleartube/shared";
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router";
 import { Field } from "../components/Field";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { TopicPicker } from "../components/TopicPicker";
+import { addPasskey, passkeyErrorMessage, passkeysSupported } from "../passkeys";
 
 function useSaver() {
   const [state, setState] = useState<{
@@ -66,6 +68,7 @@ export function SettingsPage() {
       <ProfileSection />
       <EmailSection />
       <PasswordSection />
+      <PasskeysSection />
       <SessionsSection />
       <DangerSection />
     </section>
@@ -477,6 +480,104 @@ function PasswordSection() {
       <Status {...saver} />
     </form>
   );
+}
+
+function PasskeysSection() {
+  const [passkeys, setPasskeys] = useState<Passkey[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+
+  useEffect(() => {
+    api.passkeys.list().then(setPasskeys, () => setPasskeys([]));
+  }, []);
+
+  async function onAdd() {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const added = await addPasskey(guessDeviceName());
+      setPasskeys((p) => [...(p ?? []), added]);
+      setMessage({ ok: true, text: "Passkey added. You can now sign in without your password." });
+    } catch (err) {
+      setMessage({ ok: false, text: passkeyErrorMessage(err) });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onRemove(id: string) {
+    setBusy(true);
+    try {
+      await api.passkeys.remove(id);
+      setPasskeys((p) => (p ?? []).filter((k) => k.id !== id));
+      setMessage({ ok: true, text: "Passkey removed." });
+    } catch (err) {
+      setMessage({ ok: false, text: err instanceof Error ? err.message : "Couldn't remove it" });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="card">
+      <h2>Passkeys</h2>
+      <p className="muted small">
+        Sign in with Face ID, Touch ID, Windows Hello or a security key instead of your password.
+        Your password keeps working too.
+      </p>
+      {passkeys && passkeys.length > 0 && (
+        <ul className="passkey-list">
+          {passkeys.map((k) => (
+            <li key={k.id}>
+              <span>
+                🔑 {k.name}
+                <span className="muted small">
+                  {" "}
+                  · added {new Date(k.createdAt).toLocaleDateString()}
+                  {k.lastUsedAt && `, last used ${new Date(k.lastUsedAt).toLocaleDateString()}`}
+                </span>
+              </span>
+              <button
+                type="button"
+                className="link-button"
+                disabled={busy}
+                aria-label={`Remove passkey ${k.name}`}
+                onClick={() => void onRemove(k.id)}
+              >
+                Remove
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {passkeysSupported() ? (
+        <button type="button" disabled={busy} onClick={() => void onAdd()}>
+          Add a passkey
+        </button>
+      ) : (
+        <p className="muted small">This browser doesn&apos;t support passkeys.</p>
+      )}
+      {message && (
+        <p
+          role={message.ok ? "status" : "alert"}
+          className={`small ${message.ok ? "success" : "error"}`}
+        >
+          {message.text}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** A friendly default name like "Mac" or "Android phone" from the user agent. */
+function guessDeviceName(): string {
+  const ua = navigator.userAgent;
+  if (/iPhone|iPad/.test(ua)) return "iPhone or iPad";
+  if (/Android/.test(ua)) return "Android device";
+  if (/Mac/.test(ua)) return "Mac";
+  if (/Windows/.test(ua)) return "Windows PC";
+  if (/Linux/.test(ua)) return "Linux computer";
+  return "Passkey";
 }
 
 function SessionsSection() {

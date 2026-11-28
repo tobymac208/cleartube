@@ -61,11 +61,11 @@ test("full journey: sign up, choose interests, watch to the daily limit, sign ba
   await expect(page.getByText(/^50 reels over 1 day/)).toBeVisible();
 
   // The limit survives signing out and back in.
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(PASSWORD);
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByRole("heading", { name: /done for today/i })).toBeVisible();
 });
 
