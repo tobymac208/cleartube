@@ -19,6 +19,9 @@ export function Layout() {
   const navigate = useNavigate();
   return (
     <div className="app">
+      <a href="#main" className="skip-link">
+        Skip to content
+      </a>
       <header className="topbar">
         <NavLink to="/feed" className="logo-link" aria-label="ClearTube home">
           <Logo />
@@ -38,7 +41,7 @@ export function Layout() {
         </nav>
       </header>
       <VerifyBanner />
-      <main className="content">
+      <main className="content" id="main" tabIndex={-1}>
         <Outlet />
       </main>
     </div>

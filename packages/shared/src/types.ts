@@ -90,3 +90,10 @@ export interface ReportedReel {
   reasons: { reason: string; n: number }[];
   notes: string[];
 }
+
+export interface Passkey {
+  id: string;
+  name: string;
+  createdAt: number;
+  lastUsedAt: number | null;
+}

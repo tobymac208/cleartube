@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { api, ApiError } from "./api";
+import { signInWithPasskey } from "./passkeys";
 
 interface AuthState {
   /** undefined while the session is being checked; null when signed out. */
@@ -16,6 +17,7 @@ interface AuthState {
   login(input: LoginInput): Promise<void>;
   register(input: RegisterInput): Promise<void>;
   logout(): Promise<void>;
+  loginWithPasskey(): Promise<void>;
   setUser(user: User | null): void;
 }
 
@@ -50,6 +52,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       ),
     [],
   );
+  const loginWithPasskey = useCallback(async () => setUser(await signInWithPasskey()), []);
   const logout = useCallback(async () => {
     try {
       await api.logout();
@@ -59,8 +62,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ user, login, register, logout, setUser }),
-    [user, login, register, logout],
+    () => ({ user, login, register, logout, loginWithPasskey, setUser }),
+    [user, login, register, logout, loginWithPasskey],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

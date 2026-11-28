@@ -39,7 +39,7 @@ export function RegisterPage() {
   }
 
   return (
-    <div className="auth-page">
+    <main className="auth-page">
       <form className="card auth-card" onSubmit={(e) => void onSubmit(e)} noValidate>
         <Logo />
         <h1>Create your account</h1>
@@ -68,6 +68,6 @@ export function RegisterPage() {
           Already have an account? <Link to="/login">Sign in</Link>
         </p>
       </form>
-    </div>
+    </main>
   );
 }

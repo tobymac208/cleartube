@@ -28,6 +28,10 @@ export default tseslint.config(
     },
   },
   {
+    files: ["apps/web/public/sw.js"],
+    languageOptions: { globals: globals.serviceworker },
+  },
+  {
     // Tests poke at loosely typed JSON responses.
     files: ["**/*.test.{ts,tsx}", "**/test/**"],
     rules: { "@typescript-eslint/no-explicit-any": "off" },

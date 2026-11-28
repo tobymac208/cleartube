@@ -133,3 +133,17 @@ export type ModerationInput = z.input<typeof moderationSchema>;
 export const adminTermSchema = z.object({
   term: z.string().trim().toLowerCase().min(2).max(60),
 });
+
+/** The browser's WebAuthn response is verified by the server library; only its envelope is checked here. */
+const webauthnResponseSchema = z.object({ id: z.string().min(1).max(1024) }).loose();
+
+export const passkeyRegisterSchema = z.object({
+  challengeId: emailTokenSchema,
+  response: webauthnResponseSchema,
+  name: z.string().trim().min(1).max(50).optional(),
+});
+
+export const passkeyFinishSchema = z.object({
+  challengeId: emailTokenSchema,
+  response: webauthnResponseSchema,
+});
