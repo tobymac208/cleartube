@@ -7,6 +7,8 @@ export interface Config {
   contentCacheHours: number;
   /** YouTube Data API units available per day (the default project quota is 10,000). */
   youtubeDailyQuota: number;
+  /** How often the background job checks for stale topics (minutes); 0 turns it off. */
+  refreshIntervalMinutes: number;
   /** Verified accounts with these emails can use the admin pages. */
   adminEmails: string[];
   logLevel: string | undefined;
@@ -28,6 +30,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     youtubeApiKey: env.YOUTUBE_API_KEY || undefined,
     contentCacheHours: Number(env.CONTENT_CACHE_HOURS ?? 12),
     youtubeDailyQuota: Number(env.YOUTUBE_DAILY_QUOTA ?? 10_000),
+    refreshIntervalMinutes: Number(env.REFRESH_INTERVAL_MINUTES ?? 30),
     adminEmails: (env.ADMIN_EMAILS ?? "")
       .split(",")
       .map((e) => e.trim().toLowerCase())

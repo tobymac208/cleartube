@@ -1,9 +1,10 @@
 import { serve } from "@hono/node-server";
-import { createApp } from "./app";
+import { buildApp } from "./app";
 import { deleteExpiredSessions } from "./auth/sessions";
 import { loadConfig } from "./config";
 import { DemoProvider } from "./content/demo";
 import { QuotaTracker } from "./content/quota";
+import { Refresher } from "./content/refresher";
 import { YouTubeProvider } from "./content/youtube";
 import { openDb } from "./db";
 import { createLogger, parseLogLevel } from "./logger";
@@ -35,7 +36,10 @@ if (config.adminEmails.length === 0) {
   logger.info("ADMIN_EMAILS is not set: no one can use the admin pages");
 }
 
-const app = createApp({ db, config, provider, mailer, logger, quota });
+const { app, ctx } = buildApp({ db, config, provider, mailer, logger, quota });
+
+const refresher = new Refresher(db, ctx.catalog, logger);
+refresher.start(config.refreshIntervalMinutes * 60 * 1000);
 
 const cleanup = setInterval(() => deleteExpiredSessions(db, Date.now()), 60 * 60 * 1000);
 cleanup.unref();
@@ -45,6 +49,7 @@ const server = serve({ fetch: app.fetch, port: config.port }, (info) => {
 });
 
 function shutdown() {
+  refresher.stop();
   server.close(() => {
     db.close();
     process.exit(0);

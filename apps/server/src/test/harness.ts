@@ -13,6 +13,7 @@ export const testConfig: Config = {
   youtubeApiKey: undefined,
   contentCacheHours: 12,
   youtubeDailyQuota: 10_000,
+  refreshIntervalMinutes: 0,
   adminEmails: ["admin@example.com"],
   logLevel: undefined,
   smtpUrl: undefined,

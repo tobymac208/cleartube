@@ -80,7 +80,10 @@ export class Catalog {
    * candidates for the requesting person) once minRefreshMs has passed. Provider
    * errors are logged and stale content keeps being served.
    */
-  async ensureFresh(topicIds: TopicId[], starved: ReadonlySet<TopicId> = new Set()): Promise<void> {
+  async ensureFresh(
+    topicIds: TopicId[],
+    starved: ReadonlySet<TopicId> = new Set(),
+  ): Promise<TopicId[]> {
     const now = this.now();
     const due = topicIds.filter((id) => {
       const row = this.db
@@ -91,6 +94,7 @@ export class Catalog {
       return age >= this.opts.cacheMs || (starved.has(id) && age >= this.minRefreshMs);
     });
     await Promise.all(due.map((id) => this.refresh(id)));
+    return due;
   }
 
   private refresh(topicId: TopicId): Promise<void> {

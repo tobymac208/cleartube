@@ -65,19 +65,20 @@ what the API would.
 
 ## Configuration
 
-| Variable              | Default                          | Notes                                             |
-| --------------------- | -------------------------------- | ------------------------------------------------- |
-| `PORT`                | `8787` (`8080` in Docker)        |                                                   |
-| `DATABASE_PATH`       | `./cleartube.db`                 | `/data/cleartube.db` in Docker (a volume)         |
-| `APP_ORIGIN`          | `http://localhost:5173`          | Origin allowed to make state-changing calls       |
-| `YOUTUBE_API_KEY`     | (empty)                          | Empty means demo content                          |
-| `CONTENT_CACHE_HOURS` | `12`                             | Per-topic cache lifetime                          |
-| `WEB_DIST_PATH`       | (empty)                          | Serve the built web app from the API              |
-| `SMTP_URL`            | (empty)                          | Any SMTP provider; empty prints emails to the log |
-| `MAIL_FROM`           | `ClearTube <no-reply@localhost>` | Sender address                                    |
-| `ADMIN_EMAILS`        | (empty)                          | Comma-separated; verified accounts get `/admin`   |
-| `YOUTUBE_DAILY_QUOTA` | `10000`                          | Refreshes stop before exceeding it                |
-| `LOG_LEVEL`           | `info`                           | JSON logs: `debug`, `info`, `warn`, `error`       |
+| Variable                   | Default                          | Notes                                             |
+| -------------------------- | -------------------------------- | ------------------------------------------------- |
+| `PORT`                     | `8787` (`8080` in Docker)        |                                                   |
+| `DATABASE_PATH`            | `./cleartube.db`                 | `/data/cleartube.db` in Docker (a volume)         |
+| `APP_ORIGIN`               | `http://localhost:5173`          | Origin allowed to make state-changing calls       |
+| `YOUTUBE_API_KEY`          | (empty)                          | Empty means demo content                          |
+| `CONTENT_CACHE_HOURS`      | `12`                             | Per-topic cache lifetime                          |
+| `WEB_DIST_PATH`            | (empty)                          | Serve the built web app from the API              |
+| `SMTP_URL`                 | (empty)                          | Any SMTP provider; empty prints emails to the log |
+| `MAIL_FROM`                | `ClearTube <no-reply@localhost>` | Sender address                                    |
+| `ADMIN_EMAILS`             | (empty)                          | Comma-separated; verified accounts get `/admin`   |
+| `YOUTUBE_DAILY_QUOTA`      | `10000`                          | Refreshes stop before exceeding it                |
+| `LOG_LEVEL`                | `info`                           | JSON logs: `debug`, `info`, `warn`, `error`       |
+| `REFRESH_INTERVAL_MINUTES` | `30`                             | Background topic refresh; `0` turns it off        |
 
 ## CI/CD
 
