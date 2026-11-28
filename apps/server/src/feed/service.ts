@@ -1,5 +1,9 @@
 import {
+  addDays,
   dayKey,
+  inQuietHours,
+  type ReportReason,
+  type WeekSummary,
   type DailyStatus,
   type FeedResponse,
   type TodaySummary,
@@ -7,7 +11,13 @@ import {
 } from "@cleartube/shared";
 import type { Catalog } from "../content/catalog";
 import { transaction, type Db } from "../db";
-import { effectiveDailyLimit, findUserRow, getUserTopics } from "../users";
+import {
+  blockedWordsOf,
+  effectiveDailyLimit,
+  findUserRow,
+  getUserTopics,
+  quietHoursOf,
+} from "../users";
 import { rankFeed } from "./ranker";
 
 /** How many reels to hand the client at a time. Small on purpose: no infinite prefetch. */
@@ -26,6 +36,13 @@ export class LimitReachedError extends Error {
 
 export class NotFoundError extends Error {}
 
+/** The feed is closed during the person's quiet hours. */
+export class QuietHoursError extends Error {
+  constructor() {
+    super("It's your quiet hours. The feed opens again later.");
+  }
+}
+
 export class FeedService {
   constructor(
     private readonly db: Db,
@@ -39,7 +56,8 @@ export class FeedService {
     if (!row) throw new NotFoundError("User not found");
     const day = dayKey(this.now(), row.timezone);
     const limit = effectiveDailyLimit(this.db, row, day);
-    return { row, day, limit };
+    const quiet = inQuietHours(this.now(), row.timezone, quietHoursOf(row));
+    return { row, day, limit, quiet };
   }
 
   private statusFor(userId: number, day: string, limit: number): DailyStatus {
@@ -56,18 +74,20 @@ export class FeedService {
   }
 
   async feed(userId: number): Promise<FeedResponse> {
-    const { day, limit } = this.userContext(userId);
+    const { row, day, limit, quiet } = this.userContext(userId);
     const status = this.statusFor(userId, day, limit);
-    if (status.limitReached) return { ...status, items: [], exhausted: false };
+    if (status.limitReached) return { ...status, items: [], exhausted: false, quiet };
+    if (quiet) return { ...status, items: [], exhausted: false, quiet };
 
     const topics = getUserTopics(this.db, userId);
     const topicIds = topics.map((t) => t.topicId);
-    if (topicIds.length === 0) return { ...status, items: [], exhausted: true };
+    if (topicIds.length === 0) return { ...status, items: [], exhausted: true, quiet };
 
-    let pools = this.catalog.unseenCandidates(userId, topicIds);
+    const blocked = blockedWordsOf(row);
+    let pools = this.catalog.unseenCandidates(userId, topicIds, blocked);
     const starved = new Set(topicIds.filter((t) => (pools.get(t)?.length ?? 0) === 0));
     await this.catalog.ensureFresh(topicIds, starved);
-    pools = this.catalog.unseenCandidates(userId, topicIds);
+    pools = this.catalog.unseenCandidates(userId, topicIds, blocked);
 
     const recent = (
       this.db
@@ -84,7 +104,7 @@ export class FeedService {
       this.rng,
       recent,
     );
-    return { ...status, items, exhausted: items.length === 0 };
+    return { ...status, items, exhausted: items.length === 0, quiet };
   }
 
   /**
@@ -93,9 +113,10 @@ export class FeedService {
    */
   recordView(userId: number, videoId: string): DailyStatus {
     return transaction(this.db, () => {
-      const { day, limit } = this.userContext(userId);
+      const { day, limit, quiet } = this.userContext(userId);
       const video = this.catalog.getVideo(videoId);
       if (!video) throw new NotFoundError("Unknown video");
+      if (quiet) throw new QuietHoursError();
 
       const already = this.db
         .prepare("SELECT 1 FROM views WHERE user_id = ? AND video_id = ?")
@@ -159,5 +180,72 @@ export class FeedService {
       )
       .get(userId, day) as { helpful: number };
     return { ...this.statusFor(userId, day, limit), byTopic, helpful };
+  }
+
+  /**
+   * Report a watched reel. It's hidden for the reporter straight away (it was
+   * already seen), and for everyone once REPORT_HIDE_THRESHOLD people report it.
+   */
+  report(userId: number, videoId: string, reason: ReportReason, note: string | undefined): void {
+    const viewed = this.db
+      .prepare("SELECT 1 FROM views WHERE user_id = ? AND video_id = ?")
+      .get(userId, videoId);
+    if (!viewed) throw new NotFoundError("You can only report reels you've watched");
+    this.db
+      .prepare(
+        `INSERT INTO reports (user_id, video_id, reason, note, created_at) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(user_id, video_id) DO UPDATE SET reason = excluded.reason, note = excluded.note`,
+      )
+      .run(userId, videoId, reason, note || null, this.now().getTime());
+  }
+
+  /** The last seven local days, for the weekly reflection. */
+  week(userId: number): WeekSummary {
+    const { day } = this.userContext(userId);
+    const first = addDays(day, -6);
+    const counts = new Map(
+      (
+        this.db
+          .prepare(
+            "SELECT day, COUNT(*) AS n FROM views WHERE user_id = ? AND day >= ? GROUP BY day",
+          )
+          .all(userId, first) as { day: string; n: number }[]
+      ).map((r) => [r.day, r.n]),
+    );
+    const days = Array.from({ length: 7 }, (_, i) => {
+      const d = addDays(first, i);
+      return { day: d, count: counts.get(d) ?? 0 };
+    });
+    const byTopic = this.db
+      .prepare(
+        `SELECT topic_id AS topicId, COUNT(*) AS count FROM views
+         WHERE user_id = ? AND day >= ? GROUP BY topic_id ORDER BY count DESC`,
+      )
+      .all(userId, first) as { topicId: TopicId; count: number }[];
+    const worthIt = this.db
+      .prepare(
+        `SELECT v.id, v.title, v.channel_title AS channelTitle, v.topic_id AS topicId
+         FROM feedback f
+         JOIN views w ON w.user_id = f.user_id AND w.video_id = f.video_id
+         JOIN videos v ON v.id = f.video_id
+         WHERE f.user_id = ? AND f.value = 1 AND w.day >= ?
+         ORDER BY f.created_at DESC LIMIT 20`,
+      )
+      .all(userId, first) as WeekSummary["worthIt"];
+    const { helpful } = this.db
+      .prepare(
+        `SELECT COUNT(*) AS helpful FROM feedback f
+         JOIN views w ON w.user_id = f.user_id AND w.video_id = f.video_id
+         WHERE f.user_id = ? AND f.value = 1 AND w.day >= ?`,
+      )
+      .get(userId, first) as { helpful: number };
+    return {
+      days,
+      total: days.reduce((sum, d) => sum + d.count, 0),
+      activeDays: days.filter((d) => d.count > 0).length,
+      byTopic,
+      helpful,
+      worthIt,
+    };
   }
 }

@@ -8,9 +8,11 @@ import {
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { api, ApiError } from "../api";
+import { useAuth } from "../auth";
+import { ReportReel, WhySeeing } from "../components/ReelInfo";
 import { ReelPlayer } from "../components/ReelPlayer";
 
-type Phase = "loading" | "watching" | "done" | "exhausted" | "error";
+type Phase = "loading" | "watching" | "done" | "exhausted" | "quiet" | "error";
 
 /**
  * Responses can arrive out of order (a feed fetch started before a view was
@@ -30,6 +32,11 @@ export function FeedPage() {
   const [status, setStatus] = useState<DailyStatus | null>(null);
   const [phase, setPhase] = useState<Phase>("loading");
   const [votes, setVotes] = useState<Record<string, 1 | -1>>({});
+  const { user } = useAuth();
+  const breakEvery = user?.breakEvery ?? 0;
+  /** The view count a break prompt is showing for, and the last one dismissed. */
+  const [breakAt, setBreakAt] = useState<number | null>(null);
+  const [breakDismissed, setBreakDismissed] = useState<number | null>(null);
   const fetching = useRef(false);
   const queued = useRef(new Set<string>());
   /** Mirrors queue.length so loadMore can read it without re-creating the callback. */
@@ -41,7 +48,9 @@ export function FeedPage() {
     setStatus((prev) => freshest(prev, res));
     const fresh = res.items.filter((v) => !queued.current.has(v.id));
     fresh.forEach((v) => queued.current.add(v.id));
-    if (res.limitReached) {
+    if (res.quiet) {
+      setPhase("quiet");
+    } else if (res.limitReached) {
       setPhase("done");
     } else if (fresh.length === 0 && queueLength.current === 0) {
       setPhase("exhausted");
@@ -96,6 +105,7 @@ export function FeedPage() {
       (err: unknown) => {
         if (cancelled) return;
         if (err instanceof ApiError && err.status === 429) setPhase("done");
+        else if (err instanceof ApiError && err.body.quiet) setPhase("quiet");
         else console.error(err);
       },
     );
@@ -104,16 +114,32 @@ export function FeedPage() {
     };
   }, [current]);
 
+  const advance = useCallback(() => {
+    queueLength.current = Math.max(queueLength.current - 1, 0);
+    setQueue((q) => q.slice(1));
+    // Keep a buffer of one reel: fetch the next batch as the last one comes up.
+    if (queueLength.current <= 1) loadMore();
+  }, [loadMore]);
+
   const next = useCallback(() => {
     if (status?.limitReached) {
       setPhase("done");
       return;
     }
-    queueLength.current = Math.max(queueLength.current - 1, 0);
-    setQueue((q) => q.slice(1));
-    // Keep a buffer of one reel: fetch the next batch as the last one comes up.
-    if (queueLength.current <= 1) loadMore();
-  }, [status?.limitReached, loadMore]);
+    // Every `breakEvery` reels, pause and suggest a break before the next one.
+    const watched = status?.viewedToday ?? 0;
+    if (breakEvery > 0 && watched > 0 && watched % breakEvery === 0 && breakDismissed !== watched) {
+      setBreakAt(watched);
+      return;
+    }
+    advance();
+  }, [status?.limitReached, status?.viewedToday, breakEvery, breakDismissed, advance]);
+
+  const keepGoing = useCallback(() => {
+    setBreakDismissed(breakAt);
+    setBreakAt(null);
+    advance();
+  }, [breakAt, advance]);
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -137,6 +163,43 @@ export function FeedPage() {
   }
 
   if (phase === "done") return <DoneForToday />;
+  if (phase === "quiet") {
+    return (
+      <section className="center-screen narrow">
+        <div className="done-mark" aria-hidden="true">
+          ☾
+        </div>
+        <h1>Quiet hours</h1>
+        <p className="muted">
+          Your feed is resting
+          {user?.quietHours ? ` until ${user.quietHours.end}` : ""}. You set this in{" "}
+          <Link to="/settings">Settings</Link>.
+        </p>
+      </section>
+    );
+  }
+  if (breakAt !== null) {
+    return (
+      <section className="center-screen narrow">
+        <div className="done-mark" aria-hidden="true">
+          ☕
+        </div>
+        <h1>Time for a breather?</h1>
+        <p className="muted">
+          You&apos;ve watched {breakAt} reels today. Stretch, grab some water, or try something you
+          just learned.
+        </p>
+        <div className="row">
+          <Link to="/week" className="button-link">
+            I&apos;m done for now
+          </Link>
+          <button type="button" className="primary" onClick={keepGoing}>
+            Keep going
+          </button>
+        </div>
+      </section>
+    );
+  }
   if (phase === "error") {
     return (
       <div className="center-screen">
@@ -172,6 +235,7 @@ export function FeedPage() {
     <section className="feed">
       {status && <DailyProgress status={status} />}
       <ReelPlayer key={current.id} video={current} topicLabel={topicLabel(current.topicId)} />
+      <WhySeeing key={`why-${current.id}`} topicLabel={topicLabel(current.topicId)} />
       <div className="reel-actions">
         <div className="vote" role="group" aria-label="Was this worth your time?">
           <button
@@ -194,6 +258,7 @@ export function FeedPage() {
         </button>
       </div>
       {isLast && <p className="muted small center">This is your last reel for today.</p>}
+      <ReportReel key={`report-${current.id}`} video={current} />
     </section>
   );
 }

@@ -1,4 +1,7 @@
 import {
+  BREAK_EVERY_OPTIONS,
+  blockedWordsSchema,
+  MAX_BLOCKED_WORDS,
   changeEmailSchema,
   changePasswordSchema,
   DAILY_LIMIT_MAX,
@@ -58,6 +61,8 @@ export function SettingsPage() {
       <h1>Settings</h1>
       <InterestsSection initial={user.topics} />
       <LimitSection />
+      <WellbeingSection />
+      <BlockedWordsSection />
       <ProfileSection />
       <EmailSection />
       <PasswordSection />
@@ -141,6 +146,144 @@ function LimitSection() {
       >
         Save limit
       </button>
+      <Status {...saver} />
+    </div>
+  );
+}
+
+function WellbeingSection() {
+  const { user, setUser } = useAuth();
+  const saver = useSaver();
+  const [quietOn, setQuietOn] = useState(user!.quietHours !== null);
+  const [start, setStart] = useState(user!.quietHours?.start ?? "22:00");
+  const [end, setEnd] = useState(user!.quietHours?.end ?? "07:00");
+  const [breakEvery, setBreakEvery] = useState(user!.breakEvery);
+
+  return (
+    <div className="card">
+      <h2>Wellbeing</h2>
+      <label className="radio">
+        <input type="checkbox" checked={quietOn} onChange={(e) => setQuietOn(e.target.checked)} />
+        Quiet hours: close the feed overnight or during focus time
+      </label>
+      {quietOn && (
+        <div className="row">
+          <label>
+            From
+            <input type="time" value={start} onChange={(e) => setStart(e.target.value)} />
+          </label>
+          <label>
+            Until
+            <input type="time" value={end} onChange={(e) => setEnd(e.target.value)} />
+          </label>
+        </div>
+      )}
+      <label>
+        Suggest a break
+        <select value={breakEvery} onChange={(e) => setBreakEvery(Number(e.target.value))}>
+          {BREAK_EVERY_OPTIONS.map((n) => (
+            <option key={n} value={n}>
+              {n === 0 ? "Never" : `Every ${n} reels`}
+            </option>
+          ))}
+        </select>
+      </label>
+      <button
+        type="button"
+        disabled={saver.busy || (quietOn && start === end)}
+        onClick={() =>
+          void saver.run(async () => {
+            setUser(
+              await api.updateSettings({
+                quietHours: quietOn ? { start, end } : null,
+                breakEvery: breakEvery as (typeof BREAK_EVERY_OPTIONS)[number],
+              }),
+            );
+          }, "Wellbeing settings saved.")
+        }
+      >
+        Save wellbeing settings
+      </button>
+      <Status {...saver} />
+    </div>
+  );
+}
+
+function BlockedWordsSection() {
+  const { user, setUser } = useAuth();
+  const saver = useSaver();
+  const [error, setError] = useState<string | null>(null);
+  const words = user!.blockedWords;
+
+  function save(next: string[], message: string) {
+    const parsed = blockedWordsSchema.safeParse(next);
+    if (!parsed.success) {
+      setError(parsed.error.issues[0]!.message);
+      return;
+    }
+    setError(null);
+    void saver.run(
+      async () => setUser(await api.updateSettings({ blockedWords: parsed.data })),
+      message,
+    );
+  }
+
+  function onAdd(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const word = String(new FormData(form).get("word")).trim().toLowerCase();
+    if (!word) return;
+    if (words.includes(word)) {
+      setError(`“${word}” is already blocked`);
+      return;
+    }
+    save([...words, word], `Blocked “${word}”.`);
+    form.reset();
+  }
+
+  return (
+    <div className="card">
+      <h2>Blocked words</h2>
+      <p className="muted small">
+        Reels mentioning these words never reach your feed, on top of ClearTube&apos;s own filter.
+        Whole words only, up to {MAX_BLOCKED_WORDS}.
+      </p>
+      {words.length > 0 && (
+        <ul className="chips" aria-label="Blocked words">
+          {words.map((w) => (
+            <li key={w} className="chip">
+              {w}
+              <button
+                type="button"
+                aria-label={`Unblock ${w}`}
+                disabled={saver.busy}
+                onClick={() =>
+                  save(
+                    words.filter((x) => x !== w),
+                    `Unblocked “${w}”.`,
+                  )
+                }
+              >
+                ×
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <form className="inline-form" onSubmit={onAdd}>
+        <label className="visually-hidden" htmlFor="block-word">
+          Word to block
+        </label>
+        <input id="block-word" name="word" placeholder="e.g. crypto" maxLength={40} />
+        <button type="submit" disabled={saver.busy || words.length >= MAX_BLOCKED_WORDS}>
+          Block
+        </button>
+      </form>
+      {error && (
+        <p role="alert" className="error small">
+          {error}
+        </p>
+      )}
       <Status {...saver} />
     </div>
   );

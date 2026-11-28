@@ -89,6 +89,23 @@ const MIGRATIONS: string[] = [
   );
   CREATE INDEX email_tokens_user ON email_tokens(user_id, purpose);
   `,
+  // 3: wellbeing & transparency (Phase 8)
+  `
+  ALTER TABLE users ADD COLUMN quiet_start TEXT;
+  ALTER TABLE users ADD COLUMN quiet_end TEXT;
+  ALTER TABLE users ADD COLUMN break_every INTEGER NOT NULL DEFAULT 15;
+  ALTER TABLE users ADD COLUMN blocked_words TEXT NOT NULL DEFAULT '[]';
+
+  CREATE TABLE reports (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    video_id TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    note TEXT,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, video_id)
+  );
+  CREATE INDEX reports_video ON reports(video_id);
+  `,
 ];
 
 export type Db = DatabaseSync;

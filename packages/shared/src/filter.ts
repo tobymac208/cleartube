@@ -11,14 +11,14 @@
 export const BLOCKED_CATEGORY_IDS: ReadonlySet<string> = new Set(["25"]);
 
 export type FilterReason =
-  "category" | "politics" | "distressing" | "outrage" | "clickbait" | "low-effort";
+  "category" | "politics" | "distressing" | "outrage" | "clickbait" | "low-effort" | "custom";
 
 /**
  * Terms per reason. Matched case-insensitively on word boundaries. Multi-word
  * entries match as phrases. See assessVideo for which fields each list checks.
  */
 export const BLOCKED_TERMS: Record<
-  Exclude<FilterReason, "category" | "clickbait" | "low-effort">,
+  Exclude<FilterReason, "category" | "clickbait" | "low-effort" | "custom">,
   string[]
 > = {
   politics: [
@@ -182,6 +182,8 @@ export interface FilterInput {
   description?: string;
   tags?: readonly string[];
   categoryId?: string;
+  /** The person's own blocked words, matched like the built-in lists (title, tags, description). */
+  customTerms?: readonly string[];
 }
 
 export interface FilterResult {
@@ -262,6 +264,14 @@ export function assessVideo(input: FilterInput): FilterResult {
     reasons.add("low-effort");
     matches.push(...new Set(gaming.map((g) => g.toLowerCase())));
     if (tooFewWords) matches.push("mostly hashtags");
+  }
+
+  if (input.customTerms && input.customTerms.length > 0) {
+    const found = everything.match(buildMatcher(input.customTerms));
+    if (found) {
+      reasons.add("custom");
+      matches.push(...new Set(found.map((m) => m.toLowerCase())));
+    }
   }
 
   return { allowed: reasons.size === 0, reasons: [...reasons], matches };

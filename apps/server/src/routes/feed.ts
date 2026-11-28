@@ -1,7 +1,7 @@
 import { Hono } from "hono";
-import { feedbackSchema, viewSchema } from "@cleartube/shared";
+import { feedbackSchema, reportSchema, viewSchema } from "@cleartube/shared";
 import type { AppContext } from "../app";
-import { LimitReachedError, NotFoundError } from "../feed/service";
+import { LimitReachedError, NotFoundError, QuietHoursError } from "../feed/service";
 import { jsonError, parseBody, requireAuth, type AppEnv } from "../http";
 
 export function feedRoutes({ db, now, feed }: AppContext) {
@@ -21,6 +21,7 @@ export function feedRoutes({ db, now, feed }: AppContext) {
       if (err instanceof LimitReachedError) {
         return c.json({ error: "You've reached today's limit", ...err.status }, 429);
       }
+      if (err instanceof QuietHoursError) return c.json({ error: err.message, quiet: true }, 403);
       if (err instanceof NotFoundError) return jsonError(c, 404, err.message);
       throw err;
     }
@@ -37,6 +38,20 @@ export function feedRoutes({ db, now, feed }: AppContext) {
       throw err;
     }
   });
+
+  app.post("/reports", async (c) => {
+    const body = await parseBody(c, reportSchema);
+    if (!body.ok) return body.response;
+    try {
+      feed.report(c.get("userId"), body.data.videoId, body.data.reason, body.data.note);
+      return c.body(null, 204);
+    } catch (err) {
+      if (err instanceof NotFoundError) return jsonError(c, 404, err.message);
+      throw err;
+    }
+  });
+
+  app.get("/week", (c) => c.json(feed.week(c.get("userId"))));
 
   return app;
 }
