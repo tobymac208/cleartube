@@ -76,10 +76,26 @@ describe("stale authorization after a concurrent password reset", () => {
       currentPassword: PASSWORD,
       newPassword: "attacker passphrase",
     });
-    expect(r.status).toBe(409);
+    // The reset also signed out every session, which is caught first.
+    expect(r.status).toBe(401);
     const { password_hash } = t.db.prepare("SELECT password_hash FROM users").get() as {
       password_hash: string;
     };
     expect(password_hash).toBe("reset-by-owner");
+  });
+
+  it("doesn't change the password if this session was signed out meanwhile", async () => {
+    const t = makeTestApp();
+    await t.signUp(EMAIL);
+    const before = t.db.prepare("SELECT password_hash FROM users").get();
+    // "Sign out everywhere" from another device: sessions go, password stays the same.
+    hooks.duringVerify = () => t.db.prepare("DELETE FROM sessions").run();
+
+    const r = await t.request("POST", "/api/me/password", {
+      currentPassword: PASSWORD,
+      newPassword: "attacker passphrase",
+    });
+    expect(r.status).toBe(401);
+    expect(t.db.prepare("SELECT password_hash FROM users").get()).toEqual(before);
   });
 });

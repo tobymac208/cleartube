@@ -282,6 +282,24 @@ describe("change email", () => {
     ).toBe(409);
   });
 
+  it("cancelling doesn't reset the resend cooldown (no inbox flooding)", async () => {
+    const t = await setup();
+    await t.request("POST", "/api/me/email", { newEmail: NEW_EMAIL, password: PASSWORD });
+    await t.request("DELETE", "/api/me/email/pending");
+    const again = await t.request("POST", "/api/me/email", {
+      newEmail: NEW_EMAIL,
+      password: PASSWORD,
+    });
+    expect(again.status).toBe(429);
+    expect(t.mailer.sent.filter((m) => m.to === NEW_EMAIL)).toHaveLength(1);
+
+    t.setClock(new Date("2026-06-01T12:01:01Z"));
+    expect(
+      (await t.request("POST", "/api/me/email", { newEmail: NEW_EMAIL, password: PASSWORD }))
+        .status,
+    ).toBe(202);
+  });
+
   it("can be cancelled", async () => {
     const t = await setup();
     await t.request("POST", "/api/me/email", { newEmail: NEW_EMAIL, password: PASSWORD });

@@ -120,16 +120,19 @@ export function meRoutes(ctx: AppContext) {
     }
     const hash = await hashPassword(body.data.newPassword, ctx.passwordParams);
     const changed = transaction(db, () => {
+      // This session may have been signed out while we were hashing.
+      if (!sessionIsLive(db, c.get("sessionToken"), now().getTime())) return "signed-out";
       // Only apply if the password is still the one we just verified: a concurrent
       // change that committed while we were hashing must not be overwritten.
       const { changes } = db
         .prepare("UPDATE users SET password_hash = ? WHERE id = ? AND password_hash = ?")
         .run(hash, row.id, row.password_hash);
       if (changes === 0) return false;
-      revokeEmailTokens(db, row.id, ["reset_password", "change_email"]);
+      revokeEmailTokens(db, row.id, ["reset_password", "change_email"], now().getTime());
       deleteUserSessions(db, row.id, c.get("sessionToken"));
       return true;
     });
+    if (changed === "signed-out") return jsonError(c, 401, STALE);
     if (!changed) {
       return jsonError(c, 409, "Your password was just changed elsewhere. Please try again.");
     }
@@ -171,7 +174,7 @@ export function meRoutes(ctx: AppContext) {
 
   /** Cancel a pending email change. */
   app.delete("/email/pending", (c) => {
-    revokeEmailTokens(db, c.get("userId"), ["change_email"]);
+    revokeEmailTokens(db, c.get("userId"), ["change_email"], now().getTime());
     return c.json({ user: toUser(db, findUserRow(db, c.get("userId"))!, now()) });
   });
 

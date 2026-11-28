@@ -95,14 +95,19 @@ export function pendingEmailChange(db: Db, userId: number, now: number): string 
  * Void a user's unused links of the given purposes. Every credential change
  * calls this so that a link issued under the old credentials (or to the old
  * address) can't be used afterwards.
+ *
+ * Links are expired rather than deleted, so their issue time still counts
+ * towards the resend cooldown: cancelling must not allow an immediate resend.
  */
 export function revokeEmailTokens(
   db: Db,
   userId: number,
   purposes: readonly EmailTokenPurpose[],
+  now: number,
 ): void {
   const placeholders = purposes.map(() => "?").join(",");
   db.prepare(
-    `DELETE FROM email_tokens WHERE user_id = ? AND used_at IS NULL AND purpose IN (${placeholders})`,
-  ).run(userId, ...purposes);
+    `UPDATE email_tokens SET expires_at = MIN(expires_at, ?)
+     WHERE user_id = ? AND used_at IS NULL AND purpose IN (${placeholders})`,
+  ).run(now, userId, ...purposes);
 }

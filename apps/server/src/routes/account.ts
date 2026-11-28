@@ -80,7 +80,7 @@ export function accountRoutes(ctx: AppContext) {
            email_verified_at = COALESCE(email_verified_at, ?)
          WHERE id = ?`,
       ).run(passwordHash, new Date(t).toISOString(), used.userId);
-      revokeEmailTokens(db, used.userId, ["reset_password", "change_email"]);
+      revokeEmailTokens(db, used.userId, ["reset_password", "change_email"], t);
       deleteUserSessions(db, used.userId);
       return used.userId;
     });
@@ -113,7 +113,7 @@ export function accountRoutes(ctx: AppContext) {
           used.userId,
         );
         // Links already sent to the old address must stop working.
-        revokeEmailTokens(db, used.userId, ["reset_password", "verify_email", "change_email"]);
+        revokeEmailTokens(db, used.userId, ["reset_password", "verify_email", "change_email"], t);
       } else {
         db.prepare(
           "UPDATE users SET email_verified_at = COALESCE(email_verified_at, ?) WHERE id = ?",
