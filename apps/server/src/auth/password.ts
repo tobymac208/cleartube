@@ -53,10 +53,16 @@ export async function verifyPassword(password: string, stored: string): Promise<
 
 /**
  * A hash of a random password, verified against when an email isn't found so
- * that login takes the same time whether or not the account exists.
+ * that login takes the same time whether or not the account exists. It must use
+ * the same scrypt parameters as real accounts, or the timing would differ.
  */
-let dummyHash: Promise<string> | undefined;
-export function getDummyHash(): Promise<string> {
-  dummyHash ??= hashPassword(randomBytes(16).toString("hex"));
-  return dummyHash;
+const dummyHashes = new Map<string, Promise<string>>();
+export function getDummyHash(params: ScryptParams = PARAMS): Promise<string> {
+  const key = `${params.N}:${params.r}:${params.p}`;
+  let hash = dummyHashes.get(key);
+  if (!hash) {
+    hash = hashPassword(randomBytes(16).toString("hex"), params);
+    dummyHashes.set(key, hash);
+  }
+  return hash;
 }

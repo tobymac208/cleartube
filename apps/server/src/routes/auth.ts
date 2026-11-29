@@ -78,7 +78,7 @@ export function authRoutes(deps: AppContext) {
     // Always run a hash comparison so response time doesn't reveal whether the account exists.
     const ok = await verifyPassword(
       body.data.password,
-      row?.password_hash ?? (await getDummyHash()),
+      row?.password_hash ?? (await getDummyHash(deps.passwordParams)),
     );
     if (!row || !ok) {
       const failure = recordFailure(db, email, now().getTime());
