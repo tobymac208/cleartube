@@ -245,3 +245,27 @@ describe("personalisation", () => {
     }
   });
 });
+
+describe("dropped channels and starvation", () => {
+  it("refreshes a topic whose only unseen reels come from dropped channels", async () => {
+    const provider = new FakeProvider(0);
+    provider.extra = ["bad-1", "bad-2", "bad-3"].map((id) =>
+      rawVideo(id, { channelId: "UC-bad", channelTitle: "Bad" }),
+    );
+    const t = makeTestApp({ provider });
+    await t.signUp("ada@example.com", ["coding"]);
+    await t.request("GET", "/api/feed");
+    for (const videoId of ["bad-1", "bad-2"]) {
+      await t.request("POST", "/api/feed/views", { videoId });
+      await t.request("POST", "/api/feed/feedback", { videoId, value: -1 });
+    }
+    const calls = provider.calls.length;
+
+    // Only bad-3 is unseen, and its channel is dropped: the topic counts as
+    // starved, so the catalog fetches more once minRefreshMs has passed.
+    t.setClock(new Date("2026-06-01T14:00:00Z"));
+    const feed = await t.request("GET", "/api/feed");
+    expect(feed.body.items).toEqual([]);
+    expect(provider.calls.length).toBe(calls + 1);
+  });
+});

@@ -75,6 +75,21 @@ describe("learned sub-topic queries", () => {
     ]);
   });
 
+  it("counts a reel liked by several people once", async () => {
+    const t = setup();
+    await seed(t, [
+      rawVideo("v1", { tags: ["jiu jitsu"] }),
+      rawVideo("v2", { tags: ["jiu jitsu"] }),
+    ]);
+    for (let i = 0; i < 5; i++) like(t.db, "v1");
+    like(t.db, "v2");
+    expect(t.catalog.learnedQueries(martialArts)).toEqual([]);
+
+    await seed(t, [rawVideo("v3", { tags: ["jiu jitsu"] })]);
+    like(t.db, "v3");
+    expect(t.catalog.learnedQueries(martialArts)).toEqual(["jiu jitsu martial arts"]);
+  });
+
   it("needs enough 👍 before learning anything", async () => {
     const t = setup();
     await seed(t, [
@@ -128,5 +143,28 @@ describe("stored counts", () => {
     await seed(t, [rawVideo("v1", { channelTitle: "Dojo" })]);
     const [c] = t.catalog.unseenCandidates(999, ["martial-arts"]).get("martial-arts")!;
     expect(c!.channelKey).toBe("title:Dojo");
+  });
+
+  it("stores counts as last fetched, even when they're now hidden", async () => {
+    const t = setup();
+    await seed(t, [rawVideo("v1", { channelId: "UC1", viewCount: 5000, likeCount: 400 })]);
+    await seed(t, [rawVideo("v1", { viewCount: 6000, likeCount: null })]);
+    const [c] = t.catalog.unseenCandidates(999, ["martial-arts"]).get("martial-arts")!;
+    expect(c).toMatchObject({ channelKey: "UC1", viewCount: 6000, likeCount: null });
+  });
+});
+
+describe("excluded channels", () => {
+  it("skips them while filling the pool, so they can't crowd out other channels", async () => {
+    const t = setup();
+    await seed(t, [
+      ...Array.from({ length: 150 }, (_, i) => rawVideo(`bad-${i}`, { channelId: "UC-bad" })),
+      rawVideo("good-1", { channelId: "UC-good" }),
+      rawVideo("good-2", { channelTitle: "Dojo" }),
+    ]);
+    const pool = t.catalog
+      .unseenCandidates(999, ["martial-arts"], [], new Set(["UC-bad", "title:Nobody"]))
+      .get("martial-arts")!;
+    expect(pool.map((c) => c.id)).toEqual(["good-1", "good-2"]);
   });
 });

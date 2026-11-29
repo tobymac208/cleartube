@@ -165,9 +165,10 @@ export class Catalog {
     const minLikes = this.opts.learnedQueryMinLikes ?? 3;
     const rows = this.db
       .prepare(
+        // One row per video, so several people liking the same reel count once.
         `SELECT v.tags FROM feedback f JOIN videos v ON v.id = f.video_id
          WHERE v.topic_id = ? AND f.value = 1
-         ORDER BY f.created_at DESC LIMIT ?`,
+         GROUP BY v.id ORDER BY MAX(f.created_at) DESC LIMIT ?`,
       )
       .all(topic.id, LEARNING_WINDOW) as { tags: string }[];
     if (rows.length < minLikes) return [];
@@ -205,7 +206,8 @@ export class Catalog {
   }
 
   private store(topicId: TopicId, videos: RawVideo[], now: number): void {
-    // A video found again keeps its topic and position but gets fresh counts.
+    // A video found again keeps its topic and position but gets fresh counts
+    // (null when they're now hidden). A missing channel id never erases a known one.
     const insert = this.db.prepare(
       `INSERT INTO videos
         (id, topic_id, title, description, tags, category_id, channel_title, channel_id,
@@ -213,8 +215,8 @@ export class Catalog {
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET
          channel_id = COALESCE(excluded.channel_id, channel_id),
-         view_count = COALESCE(excluded.view_count, view_count),
-         like_count = COALESCE(excluded.like_count, like_count)`,
+         view_count = excluded.view_count,
+         like_count = excluded.like_count`,
     );
     for (const v of videos) {
       insert.run(
@@ -240,11 +242,14 @@ export class Catalog {
   /**
    * Unseen, filter-passing candidates per topic for a person, newest first. The
    * filter runs again here so rule changes apply to already-cached videos.
+   * Videos from `excludedChannels` (keys from `channelKey`) are skipped while
+   * filling the pool, so they don't use up its slots.
    */
   unseenCandidates(
     userId: number,
     topicIds: TopicId[],
     userTerms: readonly string[] = [],
+    excludedChannels: ReadonlySet<string> = new Set(),
   ): Map<TopicId, Candidate[]> {
     const customTerms = [...userTerms, ...this.globalTerms()];
     // Also hides videos an admin removed, and videos enough people reported
@@ -276,6 +281,7 @@ export class Catalog {
           offset,
         ) as unknown as VideoRow[];
         for (const r of rows) {
+          if (excludedChannels.has(channelKey(r.channel_id, r.channel_title))) continue;
           const tags = JSON.parse(r.tags) as string[];
           const ok = passesFilter(
             { title: r.title, description: r.description, tags, categoryId: r.category_id },

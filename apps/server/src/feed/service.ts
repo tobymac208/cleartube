@@ -19,7 +19,14 @@ import {
   quietHoursOf,
 } from "../users";
 import { rankFeed } from "./ranker";
-import { normaliseTag, personalisePools, toPublicVideo, type Signals, type Votes } from "./scoring";
+import {
+  isChannelDropped,
+  normaliseTag,
+  personalisePools,
+  toPublicVideo,
+  type Signals,
+  type Votes,
+} from "./scoring";
 
 /** How many reels to hand the client at a time. Small on purpose: no infinite prefetch. */
 export const BATCH_SIZE = 5;
@@ -92,7 +99,13 @@ export class FeedService {
     if (topicIds.length === 0) return { ...status, items: [], exhausted: true, quiet };
 
     const blocked = blockedWordsOf(row);
-    let pools = this.catalog.unseenCandidates(userId, topicIds, blocked);
+    // Dropped channels are left out while reading candidates, so they can't
+    // crowd out the rest or hide that a topic has run out.
+    const signals = this.signals(userId, topicIds);
+    const dropped = new Set(
+      [...signals.channelVotes].filter(([, v]) => isChannelDropped(v)).map(([k]) => k),
+    );
+    let pools = this.catalog.unseenCandidates(userId, topicIds, blocked, dropped);
     const starved = new Set(topicIds.filter((t) => (pools.get(t)?.length ?? 0) === 0));
     if ([...pools.values()].some((p) => p.length > 0)) {
       // There's something to show: refresh in the background rather than make the
@@ -101,7 +114,7 @@ export class FeedService {
     } else {
       // Nothing cached yet for any of their topics (e.g. a brand-new interest).
       await this.catalog.ensureFresh(topicIds, starved);
-      pools = this.catalog.unseenCandidates(userId, topicIds, blocked);
+      pools = this.catalog.unseenCandidates(userId, topicIds, blocked, dropped);
     }
     // Refreshing can take a while; quiet hours may have started meanwhile.
     if (inQuietHours(this.now(), row.timezone, quietHoursOf(row))) {
@@ -117,7 +130,7 @@ export class FeedService {
       .reverse();
 
     const items = rankFeed(
-      personalisePools(pools, this.signals(userId, topicIds)),
+      personalisePools(pools, signals),
       new Map(topics.map((t) => [t.topicId, t.weight])),
       Math.min(BATCH_SIZE, status.remaining),
       this.rng,
