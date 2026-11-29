@@ -42,12 +42,14 @@ built container.
 - Passwords follow **NIST SP 800-63B rev 4** (the standard HIPAA guidance
   points to): at least 15 characters (max 200), no forced character mix; new
   passwords containing the person's email name, display name or "ClearTube",
-  mostly-repeated characters, common long passwords (a built-in list of 5,519
+  mostly-repeated characters (fewer than 4 distinct, or one character over half
+  of it), common long passwords (a built-in list of 5,519
   from SecLists) or passwords seen in breaches (Have I Been Pwned's k-anonymity
   range API: only 5 characters of a SHA-1 hash leave the server; fails open if
-  the service is down) are rejected. Applies on sign-up, reset and change (a
-  new password must differ from the current one). Sign-up asks for the password
-  twice. Existing accounts keep signing in with older passwords. Hashed with
+  the service is down; `BREACHED_PASSWORD_CHECK=false` turns this check off
+  entirely) are rejected. Applies on sign-up, reset and change; on a change,
+  the new password must also differ from the current one. Sign-up asks for the
+  password twice. Existing accounts keep signing in with older passwords. Hashed with
   scrypt (N=2¹⁷) and a per-user salt, compared in constant time.
 - **Password-guessing protection:** after 5 wrong passwords for an email,
   password sign-in for it is paused for 1, 5, 15, 60, 240 minutes, then a day

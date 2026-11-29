@@ -105,7 +105,10 @@ docker run -p 8080:8080 -v cleartube-data:/data \
 
 - Set `NODE_ENV=production` (secure cookies, HSTS) and `APP_ORIGIN` to your HTTPS URL.
 - Set `TRUST_PROXY_HOPS` to the number of proxies in front of the app (usually `1`), so
-  rate limits see real visitor IPs and can't be dodged with a forged header.
+  rate limits see real visitor IPs. This is only safe if the app's port can be reached
+  **exclusively through those proxies**: a client that connects directly can write its
+  own `X-Forwarded-For` and pick whatever IP it wants to be rate-limited as. (On Fly.io,
+  public traffic always passes through Fly's proxy.)
 - Create a Cloudflare Turnstile widget for your domain and set both keys, or sign-up has
   no bot check.
 - Set `SMTP_URL`/`MAIL_FROM`, or password resets and lockout notices won't be delivered.

@@ -70,6 +70,19 @@ describe("per-account lockout after wrong passwords", () => {
     expect((await login(t, "quiet maple lantern river")).status).toBe(200);
   });
 
+  it("keeps the once-a-day notice limit after the owner signs in", async () => {
+    const t = makeTestApp();
+    await t.signUp(EMAIL);
+    t.clearCookies();
+    const notices = () => t.mailer.sent.filter((m) => /failed sign-in/i.test(m.subject)).length;
+    for (let i = 0; i < 5; i++) await login(t, "wrong guess number x");
+    t.setClock(new Date("2026-06-01T12:02:00Z"));
+    expect((await login(t, PASSWORD)).status).toBe(200);
+    t.clearCookies();
+    for (let i = 0; i < 5; i++) await login(t, "wrong guess number x");
+    expect(notices()).toBe(1);
+  });
+
   it("forgets old failures after a day", async () => {
     const t = makeTestApp();
     await t.signUp(EMAIL);
@@ -170,13 +183,16 @@ describe("bot checks on public forms", () => {
 
   it("protect forgot-password too, and give honeypot hits the normal answer without sending", async () => {
     const t = makeTestApp({ botCheck: passing });
-    await t.signUp(EMAIL).catch(() => {});
+    expect((await register(t, { captchaToken: "ok-register" })).status).toBe(201);
     const sent = t.mailer.sent.length;
     const forgot = (extra: Record<string, string>) =>
       t.request("POST", "/api/auth/password/forgot", { email: EMAIL, ...extra });
     expect((await forgot({})).status).toBe(400);
     expect((await forgot({ captchaToken: "ok-forgot", website: "x" })).status).toBe(202);
     expect(t.mailer.sent.length).toBe(sent);
+    // The same request without the honeypot does send, so the check above is meaningful.
+    expect((await forgot({ captchaToken: "ok-forgot" })).status).toBe(202);
+    expect(t.mailer.sent.length).toBe(sent + 1);
   });
 
   it("are off when Turnstile isn't configured", async () => {

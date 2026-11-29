@@ -25,6 +25,9 @@ export const passwordSchema = z
   .min(PASSWORD_MIN_LENGTH, `Password must be at least ${PASSWORD_MIN_LENGTH} characters`)
   .max(PASSWORD_MAX_LENGTH, `Password must be at most ${PASSWORD_MAX_LENGTH} characters`);
 
+/** No single character may make up more than this share of a password (spaces ignored). */
+export const MAX_SINGLE_CHARACTER_SHARE = 0.5;
+
 /** Words too tied to the account or the service to be part of its password. */
 function contextWords(ctx: { email?: string; displayName?: string }): string[] {
   const local = (ctx.email ?? "").split("@")[0] ?? "";
@@ -46,7 +49,11 @@ export function passwordContextProblem(
   if (contextWords(ctx).some((w) => lower.includes(w))) {
     return "Don't include your name, email or “ClearTube” in your password";
   }
-  if (new Set(lower.replace(/\s/g, "")).size < 4) {
+  const chars = [...lower.replace(/\s/g, "")];
+  const counts = new Map<string, number>();
+  for (const ch of chars) counts.set(ch, (counts.get(ch) ?? 0) + 1);
+  const dominant = Math.max(0, ...counts.values());
+  if (counts.size < 4 || dominant / chars.length > MAX_SINGLE_CHARACTER_SHARE) {
     return "That password is too repetitive";
   }
   return null;

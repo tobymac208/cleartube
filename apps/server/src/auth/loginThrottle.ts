@@ -57,9 +57,13 @@ export function recordFailure(
   return { lockedUntil: until > now ? until : null, notify };
 }
 
-/** A successful sign-in or password reset clears the record. */
+/**
+ * A successful sign-in or password reset resets the count and lifts the lock.
+ * When the owner was last notified is kept, so the once-a-day notice limit holds
+ * even if attempts resume after the owner signs in.
+ */
 export function clearFailures(db: Db, email: string): void {
-  db.prepare("DELETE FROM login_failures WHERE email = ?").run(email);
+  db.prepare("UPDATE login_failures SET failures = 0, locked_until = 0 WHERE email = ?").run(email);
 }
 
 export function lockMessage(until: number, now: number): string {

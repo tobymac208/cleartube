@@ -41,6 +41,10 @@ describe("passwordContextProblem", () => {
     expect(passwordContextProblem("hopper loves cobol code", ctx)).toMatch(/name, email/);
     expect(passwordContextProblem("my cleartube password!", ctx)).toMatch(/ClearTube/);
     expect(passwordContextProblem("zzzzzzzzzzzzzzzzzz", ctx)).toMatch(/repetitive/);
+    // Enough distinct characters, but one dominates.
+    expect(passwordContextProblem("a".repeat(190) + "bcd", ctx)).toMatch(/repetitive/);
+    expect(passwordContextProblem("violet kettle orbit drum", ctx)).toBeNull();
+    expect(passwordContextProblem("mississippi river delta", ctx)).toBeNull();
   });
   it("ignores short name fragments so ordinary words aren't blocked", () => {
     // "ada" (3 letters) shouldn't block "canada".
