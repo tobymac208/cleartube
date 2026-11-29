@@ -17,7 +17,9 @@ Production runs exactly what's on `main`, nothing else.
 
 - **Automatic (normal):** after CI passes on a push to `main`,
   `.github/workflows/cd.yml` uploads that commit with `railway up`, then waits
-  until `/api/health` reports that exact commit as `release`.
+  until `/api/health` reports that exact commit as `release`. The commit is stamped
+  into a git-ignored `.release` file, which `.railwayignore` re-includes in the
+  upload (nothing else that's git-ignored, such as `.env`, is uploaded).
 - **Enforced:** the repository's `production` environment, which holds the
   `RAILWAY_TOKEN` deploy secret, only allows the `main` branch, so workflows on
   other branches can't read the token.
