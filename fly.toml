@@ -16,8 +16,9 @@ primary_region = "iad"
   DATABASE_PATH = "/data/cleartube.db"
   WEB_DIST_PATH = "/app/web"
   APP_ORIGIN = "https://cleartube.fly.dev"
-  # Fly's edge proxy appends the real client IP to X-Forwarded-For.
-  TRUST_PROXY_HOPS = "1"
+  # Fly's X-Forwarded-For ends "<visitor>, <this app's own IP>"
+  # (https://docs.fly.io/networking/request-headers), so the visitor is 2 from the right.
+  TRUST_PROXY_HOPS = "2"
   LOG_LEVEL = "info"
 
 # SQLite lives on this volume, so data survives deploys and restarts.
