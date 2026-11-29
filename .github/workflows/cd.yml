@@ -53,42 +53,53 @@ jobs:
           cache-to: type=gha,mode=max
 
   deploy:
-    name: Deploy to Fly.io
+    name: Deploy to Railway
     needs: publish
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     environment:
       name: production
-      url: https://cleartube.fly.dev
+      url: ${{ vars.PRODUCTION_URL }}
     concurrency:
-      group: fly-deploy
+      group: railway-deploy
       cancel-in-progress: false
+    env:
+      SHA: ${{ github.event.workflow_run.head_sha }}
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
-      - name: Check the Fly token is configured
+      - name: Check the Railway token is configured
         id: token
         env:
-          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
         run: |
-          if [ -z "$FLY_API_TOKEN" ]; then
-            echo "::notice::FLY_API_TOKEN is not set on the production environment; skipping deploy."
+          if [ -z "$RAILWAY_TOKEN" ]; then
+            echo "::notice::RAILWAY_TOKEN is not set on the production environment; skipping deploy."
             echo "skip=true" >> "$GITHUB_OUTPUT"
           fi
-      - uses: superfly/flyctl-actions/setup-flyctl@1.5
+      - name: Stamp the release
         if: steps.token.outputs.skip != 'true'
-      # Builds the Dockerfile on Fly's remote builder and replaces the machine.
-      - run: flyctl deploy --remote-only --wait-timeout 300
+        run: echo "$SHA" > .release
+      - name: Install the Railway CLI
+        if: steps.token.outputs.skip != 'true'
+        run: npm install --global @railway/cli
+      # Uploads this checkout of main; Railway builds the Dockerfile and swaps the service over.
+      - name: Deploy
         if: steps.token.outputs.skip != 'true'
         env:
-          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
-      - name: Verify the deployment is healthy
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+        run: railway up --ci --service cleartube
+      - name: Wait until this commit is live and healthy
         if: steps.token.outputs.skip != 'true'
+        env:
+          PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}
         run: |
-          for i in $(seq 1 30); do
-            if curl -sf https://cleartube.fly.dev/api/health; then echo; exit 0; fi
-            sleep 10
+          for i in $(seq 1 40); do
+            if curl -sf "$PRODUCTION_URL/api/health" | grep -q "\"release\":\"$SHA\""; then
+              echo "Release $SHA is live."; exit 0
+            fi
+            sleep 15
           done
-          echo "::error::Deployment did not become healthy"
+          echo "::error::Release $SHA did not become live and healthy"
           exit 1

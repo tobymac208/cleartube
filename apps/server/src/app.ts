@@ -100,6 +100,7 @@ export function buildApp(deps: AppDeps) {
         ...opts,
         ...deps.authRateLimit,
         trustProxyHops: deps.config.trustProxyHops,
+        clientIpHeader: deps.config.clientIpHeader,
         now: () => now().getTime(),
       }),
     appUrl: (path, params = {}) => {
@@ -168,7 +169,12 @@ export function buildApp(deps: AppDeps) {
   app.use("/api/*", bodyLimit({ maxSize: 16 * 1024 }));
 
   app.get("/api/health", (c) =>
-    c.json({ ok: true, contentSource: deps.provider.name, time: now().toISOString() }),
+    c.json({
+      ok: true,
+      release: deps.config.release,
+      contentSource: deps.provider.name,
+      time: now().toISOString(),
+    }),
   );
   // Public settings the web app needs at runtime (one build works everywhere).
   app.get("/api/config", (c) =>

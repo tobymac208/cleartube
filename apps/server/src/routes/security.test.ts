@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import { TurnstileVerifier, type BotCheck } from "../auth/turnstile";
@@ -132,10 +131,8 @@ describe("database-backed rate limits", () => {
     expect((await proxied.request("/", spoof("9.9.9.8"))).status).toBe(200);
   });
 
-  it("with the hop count in fly.toml, visitors get their own limits, not the app's IP", async () => {
-    const flyToml = readFileSync(new URL("../../../../fly.toml", import.meta.url), "utf8");
-    const hops = Number(/TRUST_PROXY_HOPS = "(\d+)"/.exec(flyToml)?.[1]);
-    expect(hops).toBe(2);
+  it("with 2 trusted hops (e.g. Fly.io), visitors get their own limits, not the app's IP", async () => {
+    const hops = 2;
     // Fly: "<visitor>, <this app's own IP>"; a visitor may prepend forged entries.
     const APP_IP = "66.241.124.236";
     const fly = (visitor: string, forged?: string) => ({
@@ -151,6 +148,33 @@ describe("database-backed rate limits", () => {
     const ip = new Hono();
     ip.get("/", (c) => c.text(clientIp(c, hops)));
     expect(await (await ip.request("/", fly("203.0.113.7", "forged"))).text()).toBe("203.0.113.7");
+  });
+
+  it("prefers a configured client-IP header (e.g. Railway's X-Real-IP) over X-Forwarded-For", async () => {
+    const app = new Hono();
+    app.get("/", (c) => c.text(clientIp(c, 0, "x-real-ip")));
+    const headers = { "x-real-ip": "203.0.113.7", "x-forwarded-for": "forged" };
+    expect(await (await app.request("/", { headers })).text()).toBe("203.0.113.7");
+    // Falls back to the socket address when the header is missing.
+    expect(await (await app.request("/")).text()).toBe("unknown");
+
+    const db = openDb(":memory:");
+    const limited = new Hono();
+    limited.use(
+      "*",
+      rateLimit(db, "t", {
+        max: 1,
+        windowMs: 60_000,
+        trustProxyHops: 0,
+        clientIpHeader: "x-real-ip",
+        now: () => 0,
+      }),
+    );
+    limited.get("/", (c) => c.text("ok"));
+    const from = (ip: string) => ({ headers: { "x-real-ip": ip } });
+    expect((await limited.request("/", from("198.51.100.1"))).status).toBe(200);
+    expect((await limited.request("/", from("198.51.100.1"))).status).toBe(429);
+    expect((await limited.request("/", from("198.51.100.2"))).status).toBe(200);
   });
 
   it("clientIp picks the entry the trusted hops point at", async () => {

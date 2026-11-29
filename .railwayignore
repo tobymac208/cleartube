@@ -1,0 +1,6 @@
+# `railway up` uploads the project respecting .gitignore, and this file takes
+# precedence over it. `.release` (the commit stamp CD writes before deploying)
+# is git-ignored so it's never committed, but it must be uploaded: the build
+# reads it, and CD waits until /api/health reports that commit.
+# Everything else in .gitignore (.env, *.db, ...) stays excluded.
+!.release

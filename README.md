@@ -81,6 +81,7 @@ what the API would.
 | `REFRESH_INTERVAL_MINUTES`                    | `30`                             | Background topic refresh; `0` turns it off                       |
 | `BREACHED_PASSWORD_CHECK`                     | `true`                           | Check new passwords against Have I Been Pwned                    |
 | `TRUST_PROXY_HOPS`                            | `0`                              | Proxies appending to `X-Forwarded-For` (usually `1` when hosted) |
+| `CLIENT_IP_HEADER`                            | (empty)                          | Header the proxy sets to the visitor IP (`x-real-ip` on Railway) |
 | `TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY` | (empty)                          | Cloudflare Turnstile bot check; off when unset                   |
 
 ## CI/CD
@@ -89,10 +90,10 @@ what the API would.
   check, lint, typecheck, tests, build, then a Docker build that boots the
   container and checks `/api/health`.
 - **CD** (`.github/workflows/cd.yml`), only after CI passes on a push to `main`:
-  publishes `ghcr.io/<owner>/<repo>:latest` and `:<sha>`, deploys to Fly.io with
-  `flyctl`, and checks `/api/health`. It needs the `FLY_API_TOKEN` secret on the
-  `production` environment (restricted to `main`); **without it, the deploy step
-  is skipped**. See [docs/DEPLOY.md](docs/DEPLOY.md) for setup.
+  publishes `ghcr.io/<owner>/<repo>:latest` and `:<sha>`, deploys to Railway with
+  `railway up`, and waits until `/api/health` reports that commit. It needs the
+  `RAILWAY_TOKEN` secret on the `production` environment (restricted to `main`);
+  **without it, the deploy step is skipped**. See [docs/DEPLOY.md](docs/DEPLOY.md).
 
 Run the image with a volume so the database survives restarts:
 
@@ -104,18 +105,18 @@ docker run -p 8080:8080 -v cleartube-data:/data \
 
 ## Deploying
 
-ClearTube deploys to Fly.io; see [docs/DEPLOY.md](docs/DEPLOY.md).
+ClearTube deploys to Railway, with a hard spending limit; see [docs/DEPLOY.md](docs/DEPLOY.md).
 
 ### Before deploying
 
 - Set `NODE_ENV=production` (secure cookies, HSTS) and `APP_ORIGIN` to your HTTPS URL.
-- Set `TRUST_PROXY_HOPS` to how many `X-Forwarded-For` entries, counted from the right,
-  your platform adds after the visitor's address (`2` on Fly.io, where the last entry is
-  the app's own IP), so rate limits see real visitor IPs. This is only safe if the app's port can be reached
+- Tell the app how to find visitor IPs, so rate limits see real visitors: either
+  `CLIENT_IP_HEADER` (a header your proxy sets, e.g. `x-real-ip` on Railway), or
+  `TRUST_PROXY_HOPS` (how many `X-Forwarded-For` entries, counted from the right, your
+  platform adds after the visitor's address; `2` on Fly.io). This is only safe if the app's port can be reached
   **exclusively through those proxies**: a client that connects directly can write its
-  own `X-Forwarded-For` and pick whatever IP it wants to be rate-limited as. (On Fly.io,
-  public traffic always passes through Fly's proxy.) If it's set too low, every visitor
-  shares one IP, and the sign-up limit blocks everyone.
+  own headers and pick whatever IP it wants to be rate-limited as. If it's wrong, every
+  visitor can share one IP, and the sign-up limit blocks everyone.
 - Create a Cloudflare Turnstile widget for your domain and set both keys, or sign-up has
   no bot check.
 - Set `SMTP_URL`/`MAIL_FROM`, or password resets and lockout notices won't be delivered.

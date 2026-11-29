@@ -63,7 +63,11 @@ export function requireAuth(db: Db, now: () => Date): MiddlewareHandler<AppEnv> 
  * the entry `trustProxyHops` from the right is trusted. With 0 hops (the
  * default), the header is ignored entirely.
  */
-export function clientIp(c: Context, trustProxyHops: number): string {
+export function clientIp(c: Context, trustProxyHops: number, clientIpHeader?: string): string {
+  if (clientIpHeader) {
+    const ip = c.req.header(clientIpHeader)?.split(",")[0]?.trim();
+    if (ip) return ip;
+  }
   if (trustProxyHops > 0) {
     const chain = (c.req.header("x-forwarded-for") ?? "")
       .split(",")
@@ -91,7 +95,7 @@ export interface RateLimitOptions {
 export function rateLimit(
   db: Db,
   name: string,
-  opts: RateLimitOptions & { trustProxyHops: number; now: () => number },
+  opts: RateLimitOptions & { trustProxyHops: number; clientIpHeader?: string; now: () => number },
 ): MiddlewareHandler {
   const hit = db.prepare(
     `INSERT INTO rate_limits (key, window_start, count) VALUES (?1, ?2, 1)
@@ -102,7 +106,7 @@ export function rateLimit(
   );
   return async (c, next) => {
     const t = opts.now();
-    const key = `${name}:${clientIp(c, opts.trustProxyHops)}`;
+    const key = `${name}:${clientIp(c, opts.trustProxyHops, opts.clientIpHeader)}`;
     const { count, window_start } = hit.get(key, t, opts.windowMs) as {
       count: number;
       window_start: number;

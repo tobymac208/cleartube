@@ -18,7 +18,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "e2e": "pnpm --filter @cleartube/e2e e2e",
-    "deploy:fly": "bash scripts/deploy-fly.sh"
+    "deploy:railway": "bash scripts/deploy-railway.sh"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 export interface Config {
   port: number;
   databasePath: string;
@@ -21,17 +23,34 @@ export interface Config {
   /** From address for outgoing email. */
   mailFrom: string;
   isProduction: boolean;
+  /** The commit this build came from, reported by /api/health; "dev" locally. */
+  release: string;
   /**
    * How many reverse proxies in front of the app append to X-Forwarded-For (e.g.
    * 1 behind a single load balancer). 0 ignores the header, which is safe but
    * makes every request look like it comes from the proxy.
    */
   trustProxyHops: number;
+  /**
+   * A header your platform's proxy sets to the visitor's IP (e.g. "x-real-ip" on
+   * Railway). Takes precedence over X-Forwarded-For. Only set this if the proxy
+   * overwrites any value a visitor sends; otherwise visitors can choose their IP.
+   */
+  clientIpHeader: string | undefined;
   /** Cloudflare Turnstile keys; bot checks on sign-up are off when unset. */
   turnstileSiteKey: string | undefined;
   turnstileSecretKey: string | undefined;
   /** Directory of the built web app to serve, if any (production single-container mode). */
   webDistPath: string | undefined;
+}
+
+/** The commit this build came from (written by CD into the image), or "dev". */
+function readRelease(path: string): string {
+  try {
+    return readFileSync(path, "utf8").trim() || "dev";
+  } catch {
+    return "dev";
+  }
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -54,7 +73,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     smtpUrl: env.SMTP_URL || undefined,
     mailFrom: env.MAIL_FROM ?? "ClearTube <no-reply@localhost>",
     isProduction,
+    release: readRelease(env.RELEASE_FILE ?? "/app/release"),
     trustProxyHops: Number(env.TRUST_PROXY_HOPS ?? 0),
+    clientIpHeader: env.CLIENT_IP_HEADER?.trim().toLowerCase() || undefined,
     turnstileSiteKey: env.TURNSTILE_SITE_KEY || undefined,
     turnstileSecretKey: env.TURNSTILE_SECRET_KEY || undefined,
     webDistPath: env.WEB_DIST_PATH || undefined,
