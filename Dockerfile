@@ -27,9 +27,10 @@ COPY --from=build /app/apps/web/dist ./web
 COPY --from=build /release /app/release
 COPY scripts/container-start.sh /app/start.sh
 RUN mkdir -p /data && chown node:node /data
-# Starts as root only to fix the volume's ownership, then drops to `node`
-# (see scripts/container-start.sh).
-VOLUME ["/data"]
+# The database lives in /data: mount persistent storage there (a Railway
+# Volume, or `docker run -v cleartube-data:/data`). No VOLUME instruction:
+# Railway rejects it. Starts as root only to fix the mount's ownership, then
+# drops to `node` (see scripts/container-start.sh).
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s \
   CMD node -e "fetch('http://localhost:'+process.env.PORT+'/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
