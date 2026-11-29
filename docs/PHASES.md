@@ -1,4 +1,4 @@
-# ClearTube delivery phases
+# Melwroll delivery phases
 
 Each phase ends with **exit criteria**: automated tests that pin the behaviour
 down so that later phases can't silently break it. A phase isn't done until its
@@ -41,7 +41,7 @@ built container.
   lower-cased) and unique case-insensitively.
 - Passwords follow **NIST SP 800-63B rev 4** (the standard HIPAA guidance
   points to): at least 15 characters (max 200), no forced character mix; new
-  passwords containing the person's email name, display name or "ClearTube",
+  passwords containing the person's email name, display name or "Melwroll",
   mostly-repeated characters (fewer than 4 distinct, or one character over half
   of it), common long passwords (a built-in list of 5,519
   from SecLists) or passwords seen in breaches (Have I Been Pwned's k-anonymity
@@ -351,5 +351,5 @@ deploy webhook and verifies `/api/health`; Dependabot.
 
 - Postgres (and Redis for rate limiting) for running more than one instance.
 - A manual screen-reader pass (VoiceOver, NVDA) to complement the automated checks.
-- Before applying for more YouTube quota: settle the app-name question in
-  [YOUTUBE_COMPLIANCE.md](YOUTUBE_COMPLIANCE.md) and complete the API Compliance Audit.
+- Before applying for more YouTube quota: complete the API Compliance Audit
+  (the app-name question is settled: ClearTube was renamed Melwroll).

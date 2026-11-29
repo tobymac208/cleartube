@@ -78,7 +78,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     logLevel: env.LOG_LEVEL,
     breachedPasswordCheck: env.BREACHED_PASSWORD_CHECK !== "false",
     smtpUrl: env.SMTP_URL || undefined,
-    mailFrom: env.MAIL_FROM ?? "ClearTube <no-reply@localhost>",
+    mailFrom: env.MAIL_FROM ?? "Melwroll <no-reply@localhost>",
     isProduction,
     release: readRelease(env.RELEASE_FILE ?? "/app/release"),
     trustProxyHops: Number(env.TRUST_PROXY_HOPS ?? 0),

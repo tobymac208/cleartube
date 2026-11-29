@@ -54,7 +54,7 @@ describe("registering a passkey", () => {
     const t = makeTestApp();
     await t.signUp();
     const { body } = await t.request("POST", "/api/me/passkeys/options");
-    expect(body.options.rp).toEqual({ name: "ClearTube", id: "localhost" });
+    expect(body.options.rp).toEqual({ name: "Melwroll", id: "localhost" });
     expect(body.options.authenticatorSelection.residentKey).toBe("required");
     expect(body.options.user.name).toBe("ada@example.com");
   });

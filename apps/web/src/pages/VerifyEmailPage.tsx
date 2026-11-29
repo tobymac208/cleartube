@@ -52,7 +52,7 @@ export function VerifyEmailPage() {
         ) : (
           <>
             <h1>Confirm your email</h1>
-            <p className="muted small">Press the button to confirm this address for ClearTube.</p>
+            <p className="muted small">Press the button to confirm this address for Melwroll.</p>
             {state === "error" && (
               <p role="alert" className="error">
                 {error}

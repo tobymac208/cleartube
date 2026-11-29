@@ -48,6 +48,7 @@ describe("passwordContextProblem", () => {
   const ctx = { email: "grace.hopper@example.com", displayName: "Grace Hopper" };
   it("flags email and name parts, the service name, and repetition", () => {
     expect(passwordContextProblem("hopper loves cobol code", ctx)).toMatch(/name, email/);
+    expect(passwordContextProblem("my melwroll password!", ctx)).toMatch(/Melwroll/);
     expect(passwordContextProblem("my cleartube password!", ctx)).toMatch(/ClearTube/);
     expect(passwordContextProblem("zzzzzzzzzzzzzzzzzz", ctx)).toMatch(/repetitive/);
     // Enough distinct characters, but one dominates.

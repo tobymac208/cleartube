@@ -10,7 +10,7 @@ export function Logo() {
         <rect width="32" height="32" rx="8" fill="var(--accent)" />
         <path d="M13 10.5v11l9-5.5z" fill="var(--bg)" />
       </svg>
-      ClearTube
+      Melwroll
     </span>
   );
 }
@@ -24,7 +24,7 @@ export function Layout() {
         Skip to content
       </a>
       <header className="topbar">
-        <NavLink to="/feed" className="logo-link" aria-label="ClearTube home">
+        <NavLink to="/feed" className="logo-link" aria-label="Melwroll home">
           <Logo />
         </NavLink>
         <nav aria-label="Main">

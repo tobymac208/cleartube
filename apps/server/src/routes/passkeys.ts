@@ -102,10 +102,12 @@ export function passkeyRoutes(ctx: AppContext) {
       return jsonError(c, 400, `You can have at most ${MAX_PASSKEYS} passkeys`);
     }
     const options = await generateRegistrationOptions({
-      rpName: "ClearTube",
+      rpName: "Melwroll",
       rpID: config.rpId,
       userName: row.email,
       userDisplayName: row.display_name,
+      // Stable user handle stored in people's passkeys: keeps the app's former
+      // name so existing passkeys keep matching. Never shown to anyone.
       userID: new TextEncoder().encode(`cleartube-user-${userId}`),
       attestationType: "none",
       // Don't let the same authenticator be registered twice.

@@ -4,7 +4,7 @@ import { defineConfig, devices } from "@playwright/test";
 
 const PORT = 4173;
 const BASE_URL = `http://localhost:${PORT}`;
-const DB = join(tmpdir(), `cleartube-e2e-${process.pid}.db`);
+const DB = join(tmpdir(), `melwroll-e2e-${process.pid}.db`);
 
 /**
  * End-to-end tests against the production build: the API serves the built web

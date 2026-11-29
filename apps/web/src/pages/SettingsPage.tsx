@@ -249,7 +249,7 @@ function BlockedWordsSection() {
     <div className="card">
       <h2>Blocked words</h2>
       <p className="muted small">
-        Reels mentioning these words never reach your feed, on top of ClearTube&apos;s own filter.
+        Reels mentioning these words never reach your feed, on top of Melwroll&apos;s own filter.
         Whole words only, up to {MAX_BLOCKED_WORDS}.
       </p>
       {words.length > 0 && (

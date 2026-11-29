@@ -108,7 +108,7 @@ export class YouTubeProvider implements VideoProvider {
         return [];
       }
       // Made for Kids videos need tracking turned off in the player and
-      // COPPA-compliant handling; ClearTube is for adults, so it skips them.
+      // COPPA-compliant handling; Melwroll is for adults, so it skips them.
       if (v.status.madeForKids === true) return [];
       const durationSeconds = v.contentDetails?.duration
         ? parseIsoDuration(v.contentDetails.duration)
