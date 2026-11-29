@@ -11,9 +11,10 @@ import type { Passkey } from "@cleartube/shared";
 import { passkeyFinishSchema, passkeyRegisterSchema } from "@cleartube/shared";
 import type { AppContext } from "../app";
 import { startSession } from "../auth/sessions";
+import { clearFailures } from "../auth/loginThrottle";
 import { newToken } from "../auth/tokens";
 import type { Db } from "../db";
-import { jsonError, parseBody, rateLimit, requireAuth, type AppEnv } from "../http";
+import { jsonError, parseBody, requireAuth, type AppEnv } from "../http";
 import { findUserRow, toUser } from "../users";
 
 /** A ceremony must finish within this long. */
@@ -78,11 +79,7 @@ export function passkeyRoutes(ctx: AppContext) {
   const { db, now, config, logger } = ctx;
   const expected = { expectedOrigin: config.appOrigin, expectedRPID: config.rpId };
   const app = new Hono<AppEnv>();
-  const loginLimiter = rateLimit("passkey-login", {
-    max: ctx.authRateLimit?.max ?? 10,
-    windowMs: ctx.authRateLimit?.windowMs ?? 15 * 60 * 1000,
-    trustProxy: config.isProduction,
-  });
+  const loginLimiter = ctx.limiter("passkey-login", { max: 20, windowMs: 15 * 60 * 1000 });
 
   // ---- Managing passkeys (signed in) ----
 
@@ -219,6 +216,9 @@ export function passkeyRoutes(ctx: AppContext) {
       passkey.id,
     );
     startSession(c, db, passkey.user_id, now().getTime(), config.isProduction);
+    // A passkey sign-in isn't affected by password locks, and lifts them.
+    const owner = findUserRow(db, passkey.user_id);
+    if (owner) clearFailures(db, owner.email);
     return c.json({ user: toUser(db, findUserRow(db, passkey.user_id)!, now()) });
   });
 

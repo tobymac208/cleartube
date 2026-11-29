@@ -38,6 +38,8 @@ export default defineConfig({
       SMTP_URL: "",
       REFRESH_INTERVAL_MINUTES: "0",
       LOG_LEVEL: "warn",
+      // Keep CI independent of an external service; unit tests cover the check.
+      BREACHED_PASSWORD_CHECK: "false",
     },
   },
 });

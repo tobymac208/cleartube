@@ -129,3 +129,66 @@ describe("auth", () => {
     }
   });
 });
+
+describe("password policy on every new password", () => {
+  const breached = {
+    count: (p: string) => Promise.resolve(p === "violet kettle orbit drum" ? 99 : 0),
+  };
+
+  it("applies on sign-up", async () => {
+    const t = makeTestApp({ pwned: breached });
+    const reg = (password: string) =>
+      t.request("POST", "/api/auth/register", {
+        email: "ada@example.com",
+        password,
+        displayName: "Ada Lovelace",
+      });
+    expect((await reg("short but ok?")).body.error).toMatch(/at least 15/);
+    expect((await reg("lovelace forever and ever")).body.error).toMatch(/name, email/);
+    expect((await reg("correcthorsebatterystaple")).body.error).toMatch(/too common/);
+    const pwned = await reg("violet kettle orbit drum");
+    expect(pwned.status).toBe(400);
+    expect(pwned.body.details).toEqual([
+      { path: "password", message: expect.stringMatching(/breach/) },
+    ]);
+    expect((await reg("quiet maple lantern river")).status).toBe(201);
+  });
+
+  it("applies on password reset without using up the link", async () => {
+    const t = makeTestApp({ pwned: breached });
+    await t.signUp("ada@example.com");
+    await t.request("POST", "/api/auth/password/forgot", { email: "ada@example.com" });
+    const token = t.mailer.tokenFor("ada@example.com")!;
+    const reset = (password: string) =>
+      t.request("POST", "/api/auth/password/reset", { token, password });
+    expect((await reset("violet kettle orbit drum")).body.error).toMatch(/breach/);
+    expect((await reset("quiet maple lantern river")).status).toBe(204);
+  });
+
+  it("applies on password change, and the new one must differ", async () => {
+    const t = makeTestApp({ pwned: breached });
+    await t.signUp("ada@example.com");
+    const change = (newPassword: string) =>
+      t.request("POST", "/api/me/password", { currentPassword: creds.password, newPassword });
+    expect((await change(creds.password)).body.error).toMatch(/different/);
+    expect((await change("violet kettle orbit drum")).body.error).toMatch(/breach/);
+    expect((await change("quiet maple lantern river")).status).toBe(204);
+  });
+
+  it("still lets existing accounts with older, shorter passwords sign in", async () => {
+    const t = makeTestApp();
+    await t.signUp("ada@example.com");
+    const { hashPassword } = await import("../auth/password");
+    const legacy = await hashPassword("ten chars!", { N: 1024, r: 8, p: 1 });
+    t.db.prepare("UPDATE users SET password_hash = ?").run(legacy);
+    t.clearCookies();
+    expect(
+      (
+        await t.request("POST", "/api/auth/login", {
+          email: "ada@example.com",
+          password: "ten chars!",
+        })
+      ).status,
+    ).toBe(200);
+  });
+});

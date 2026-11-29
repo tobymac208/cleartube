@@ -65,20 +65,23 @@ what the API would.
 
 ## Configuration
 
-| Variable                   | Default                          | Notes                                             |
-| -------------------------- | -------------------------------- | ------------------------------------------------- |
-| `PORT`                     | `8787` (`8080` in Docker)        |                                                   |
-| `DATABASE_PATH`            | `./cleartube.db`                 | `/data/cleartube.db` in Docker (a volume)         |
-| `APP_ORIGIN`               | `http://localhost:5173`          | Origin allowed to make state-changing calls       |
-| `YOUTUBE_API_KEY`          | (empty)                          | Empty means demo content                          |
-| `CONTENT_CACHE_HOURS`      | `12`                             | Per-topic cache lifetime                          |
-| `WEB_DIST_PATH`            | (empty)                          | Serve the built web app from the API              |
-| `SMTP_URL`                 | (empty)                          | Any SMTP provider; empty prints emails to the log |
-| `MAIL_FROM`                | `ClearTube <no-reply@localhost>` | Sender address                                    |
-| `ADMIN_EMAILS`             | (empty)                          | Comma-separated; verified accounts get `/admin`   |
-| `YOUTUBE_DAILY_QUOTA`      | `10000`                          | Refreshes stop before exceeding it                |
-| `LOG_LEVEL`                | `info`                           | JSON logs: `debug`, `info`, `warn`, `error`       |
-| `REFRESH_INTERVAL_MINUTES` | `30`                             | Background topic refresh; `0` turns it off        |
+| Variable                                      | Default                          | Notes                                                            |
+| --------------------------------------------- | -------------------------------- | ---------------------------------------------------------------- |
+| `PORT`                                        | `8787` (`8080` in Docker)        |                                                                  |
+| `DATABASE_PATH`                               | `./cleartube.db`                 | `/data/cleartube.db` in Docker (a volume)                        |
+| `APP_ORIGIN`                                  | `http://localhost:5173`          | Origin allowed to make state-changing calls                      |
+| `YOUTUBE_API_KEY`                             | (empty)                          | Empty means demo content                                         |
+| `CONTENT_CACHE_HOURS`                         | `12`                             | Per-topic cache lifetime                                         |
+| `WEB_DIST_PATH`                               | (empty)                          | Serve the built web app from the API                             |
+| `SMTP_URL`                                    | (empty)                          | Any SMTP provider; empty prints emails to the log                |
+| `MAIL_FROM`                                   | `ClearTube <no-reply@localhost>` | Sender address                                                   |
+| `ADMIN_EMAILS`                                | (empty)                          | Comma-separated; verified accounts get `/admin`                  |
+| `YOUTUBE_DAILY_QUOTA`                         | `10000`                          | Refreshes stop before exceeding it                               |
+| `LOG_LEVEL`                                   | `info`                           | JSON logs: `debug`, `info`, `warn`, `error`                      |
+| `REFRESH_INTERVAL_MINUTES`                    | `30`                             | Background topic refresh; `0` turns it off                       |
+| `BREACHED_PASSWORD_CHECK`                     | `true`                           | Check new passwords against Have I Been Pwned                    |
+| `TRUST_PROXY_HOPS`                            | `0`                              | Proxies appending to `X-Forwarded-For` (usually `1` when hosted) |
+| `TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY` | (empty)                          | Cloudflare Turnstile bot check; off when unset                   |
 
 ## CI/CD
 
@@ -97,3 +100,15 @@ docker run -p 8080:8080 -v cleartube-data:/data \
   -e APP_ORIGIN=https://your.domain -e YOUTUBE_API_KEY=... \
   ghcr.io/<owner>/<repo>:latest
 ```
+
+## Before deploying
+
+- Set `NODE_ENV=production` (secure cookies, HSTS) and `APP_ORIGIN` to your HTTPS URL.
+- Set `TRUST_PROXY_HOPS` to the number of proxies in front of the app (usually `1`), so
+  rate limits see real visitor IPs. This is only safe if the app's port can be reached
+  **exclusively through those proxies**: a client that connects directly can write its
+  own `X-Forwarded-For` and pick whatever IP it wants to be rate-limited as. (On Fly.io,
+  public traffic always passes through Fly's proxy.)
+- Create a Cloudflare Turnstile widget for your domain and set both keys, or sign-up has
+  no bot check.
+- Set `SMTP_URL`/`MAIL_FROM`, or password resets and lockout notices won't be delivered.

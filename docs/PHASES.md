@@ -39,15 +39,40 @@ built container.
 
 - Email + password sign-up and sign-in. Emails are normalised (trimmed,
   lower-cased) and unique case-insensitively.
-- Passwords: at least 10 characters (NIST 800-63B: length over composition
-  rules), hashed with scrypt (N=2¹⁷) and a per-user salt, compared in constant
-  time. Login always runs a hash, so timing doesn't reveal whether an account
+- Passwords follow **NIST SP 800-63B rev 4** (the standard HIPAA guidance
+  points to): at least 15 characters (max 200), no forced character mix; new
+  passwords containing the person's email name, display name or "ClearTube",
+  mostly-repeated characters (fewer than 4 distinct, or one character over half
+  of it), common long passwords (a built-in list of 5,519
+  from SecLists) or passwords seen in breaches (Have I Been Pwned's k-anonymity
+  range API: only 5 characters of a SHA-1 hash leave the server; fails open if
+  the service is down; `BREACHED_PASSWORD_CHECK=false` turns this check off
+  entirely) are rejected. Applies on sign-up, reset and change; on a change,
+  the new password must also differ from the current one. Sign-up asks for the
+  password twice. Existing accounts keep signing in with older passwords. Hashed with
+  scrypt (N=2¹⁷) and a per-user salt, compared in constant time.
+- **Password-guessing protection:** after 5 wrong passwords for an email,
+  password sign-in for it is paused for 1, 5, 15, 60, 240 minutes, then a day
+  (failures are forgotten after 24 hours). Locked emails are refused before the
+  password is checked, unknown emails lock the same way (no account discovery),
+  and the owner is emailed once a day. A password reset or passkey sign-in
+  lifts the lock.
+- **Rate limits** stored in the database, so they survive restarts: 5 sign-ups
+  per IP per hour, 20 sign-in attempts per 15 minutes, and limits on reset and
+  link endpoints. Client IPs come from `X-Forwarded-For` only for the
+  configured number of trusted proxy hops (`TRUST_PROXY_HOPS`).
+- **Bot sign-ups:** a hidden honeypot field, plus Cloudflare Turnstile on
+  sign-up and forgot password when configured (tokens checked for action and
+  hostname; fails closed if Cloudflare is unreachable; the visitor's IP isn't
+  sent).
+- **Headers:** HSTS in production, Permissions-Policy, Cross-Origin-Opener-Policy,
+  CSP with `form-action 'self'`. CI audits production dependencies and runs
+  GitHub CodeQL (`security-extended`) on every PR and weekly. Login always runs a hash, so timing doesn't reveal whether an account
   exists, and returns the same error either way.
 - Server-side sessions: a random 256-bit token in an `HttpOnly`, `SameSite=Lax`
   cookie (`Secure` in production). Only its SHA-256 is stored, so a leaked
   database can't be used to sign in. 30-day sliding expiry; logout revokes it.
 - CSRF: Origin checking plus `SameSite` cookies and JSON-only APIs.
-- Rate limiting on sign-up and sign-in (10 per 15 minutes per IP).
 - Account deletion (password required) that cascades to all of the person's data.
 - Security headers, including a strict CSP that only allows YouTube's
   privacy-enhanced embed domain.

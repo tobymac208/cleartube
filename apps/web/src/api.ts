@@ -45,6 +45,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 }
 
 export const api = {
+  config: () => request<{ turnstileSiteKey: string | null }>("GET", "/config"),
   me: () => request<{ user: User }>("GET", "/auth/me").then((r) => r.user),
   login: (input: LoginInput) =>
     request<{ user: User }>("POST", "/auth/login", input).then((r) => r.user),
@@ -53,8 +54,8 @@ export const api = {
   logout: () => request<void>("POST", "/auth/logout"),
   logoutAll: () => request<void>("POST", "/auth/logout-all"),
 
-  forgotPassword: (email: string) =>
-    request<{ message: string }>("POST", "/auth/password/forgot", { email }),
+  forgotPassword: (input: { email: string; captchaToken?: string; website?: string }) =>
+    request<{ message: string }>("POST", "/auth/password/forgot", input),
   resetPassword: (input: ResetPasswordInput) =>
     request<void>("POST", "/auth/password/reset", input),
   confirmEmail: (token: string) =>

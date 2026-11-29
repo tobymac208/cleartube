@@ -5,3 +5,4 @@ pnpm-lock.yaml
 *.db
 playwright-report
 test-results
+apps/server/src/auth/common-passwords.ts

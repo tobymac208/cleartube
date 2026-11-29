@@ -15,6 +15,7 @@ const mocked = vi.mocked(api, { deep: true });
 
 beforeEach(() => {
   vi.resetAllMocks();
+  mocked.config.mockResolvedValue({ turnstileSiteKey: null });
   mocked.passkeys.list.mockResolvedValue([]);
   mocked.admin.stats.mockResolvedValue({
     quota: { used: 303, budget: 10000, source: "youtube" },

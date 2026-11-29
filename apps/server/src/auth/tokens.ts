@@ -111,3 +111,19 @@ export function revokeEmailTokens(
      WHERE user_id = ? AND used_at IS NULL AND purpose IN (${placeholders})`,
   ).run(now, userId, ...purposes);
 }
+
+/** The user a valid, unused token belongs to, without consuming it. */
+export function peekEmailToken(
+  db: Db,
+  token: string,
+  purpose: EmailTokenPurpose,
+  now: number,
+): number | null {
+  const row = db
+    .prepare(
+      `SELECT user_id FROM email_tokens
+       WHERE token_hash = ? AND purpose = ? AND used_at IS NULL AND expires_at > ?`,
+    )
+    .get(hashToken(token), purpose, now) as { user_id: number } | undefined;
+  return row?.user_id ?? null;
+}

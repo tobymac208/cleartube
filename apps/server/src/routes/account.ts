@@ -2,17 +2,20 @@ import { Hono } from "hono";
 import { deleteCookie } from "hono/cookie";
 import { confirmEmailSchema, forgotPasswordSchema, resetPasswordSchema } from "@cleartube/shared";
 import { hashPassword } from "../auth/password";
+import { checkPassword } from "../auth/passwordPolicy";
+import { clearFailures } from "../auth/loginThrottle";
 import { deleteUserSessions, SESSION_COOKIE } from "../auth/sessions";
 import {
   consumeEmailToken,
   EMAIL_TOKEN_COOLDOWN_MS,
   issueEmailToken,
   lastIssuedAt,
+  peekEmailToken,
   revokeEmailTokens,
 } from "../auth/tokens";
 import type { AppContext } from "../app";
 import { transaction } from "../db";
-import { jsonError, parseBody, rateLimit, requireAuth, type AppEnv } from "../http";
+import { jsonError, parseBody, requireAuth, type AppEnv } from "../http";
 import { resetPasswordMessage, verifyEmailMessage } from "../mail/templates";
 import { findUserByEmail, findUserRow, toUser } from "../users";
 
@@ -28,13 +31,10 @@ export function sendVerificationEmail(ctx: AppContext, userId: number): void {
 
 /** Account recovery and verification endpoints, mounted under /api/auth. */
 export function accountRoutes(ctx: AppContext) {
-  const { db, now, config } = ctx;
+  const { db, now } = ctx;
   const app = new Hono<AppEnv>();
-  const windowMs = ctx.authRateLimit?.windowMs ?? 15 * 60 * 1000;
-  const max = ctx.authRateLimit?.max ?? 10;
-  const trustProxy = config.isProduction;
-  const forgotLimiter = rateLimit("forgot", { max: Math.ceil(max / 2), windowMs, trustProxy });
-  const tokenLimiter = rateLimit("email-token", { max, windowMs, trustProxy });
+  const forgotLimiter = ctx.limiter("forgot", { max: 5, windowMs: 60 * 60 * 1000 });
+  const tokenLimiter = ctx.limiter("email-token", { max: 10, windowMs: 15 * 60 * 1000 });
 
   /**
    * Always answers 202 with the same body whether or not the account exists, and
@@ -44,6 +44,13 @@ export function accountRoutes(ctx: AppContext) {
   app.post("/password/forgot", forgotLimiter, async (c) => {
     const body = await parseBody(c, forgotPasswordSchema);
     if (!body.ok) return body.response;
+    const accepted = () =>
+      c.json({ message: "If an account exists for that email, we've sent a reset link." }, 202);
+    // Honeypot hits get the normal answer, but nothing is sent.
+    if (body.data.website) return accepted();
+    if (ctx.botCheck && !(await ctx.botCheck.verify(body.data.captchaToken, "forgot"))) {
+      return jsonError(c, 400, "Please complete the security check and try again");
+    }
     const row = findUserByEmail(db, body.data.email);
     const t = now().getTime();
     if (row) {
@@ -54,10 +61,7 @@ export function accountRoutes(ctx: AppContext) {
         ctx.sendMail(resetPasswordMessage(row.email, ctx.appUrl("/reset-password", { token })));
       }
     }
-    return c.json(
-      { message: "If an account exists for that email, we've sent a reset link." },
-      202,
-    );
+    return accepted();
   });
 
   /**
@@ -69,6 +73,18 @@ export function accountRoutes(ctx: AppContext) {
   app.post("/password/reset", tokenLimiter, async (c) => {
     const body = await parseBody(c, resetPasswordSchema);
     if (!body.ok) return body.response;
+    const invalidLink = () =>
+      jsonError(c, 400, "This reset link is invalid or has expired. Please request a new one.");
+    // Look the account up without using the link, so a rejected password can be retried.
+    const owner = peekEmailToken(db, body.data.token, "reset_password", now().getTime());
+    const ownerRow = owner === null ? undefined : findUserRow(db, owner);
+    if (!ownerRow) return invalidLink();
+    const problem = await checkPassword(
+      body.data.password,
+      { email: ownerRow.email, displayName: ownerRow.display_name },
+      { pwned: ctx.pwned, logger: ctx.logger },
+    );
+    if (problem) return jsonError(c, 400, problem, [{ path: "password", message: problem }]);
     // Hash before the transaction: scrypt is slow and mustn't hold the write lock.
     const passwordHash = await hashPassword(body.data.password, ctx.passwordParams);
     const t = now().getTime();
@@ -82,6 +98,8 @@ export function accountRoutes(ctx: AppContext) {
       ).run(passwordHash, new Date(t).toISOString(), used.userId);
       revokeEmailTokens(db, used.userId, ["reset_password", "change_email"], t);
       deleteUserSessions(db, used.userId);
+      // Proving control of the inbox lifts any sign-in lock.
+      clearFailures(db, ownerRow.email);
       return used.userId;
     });
     if (userId === null) {

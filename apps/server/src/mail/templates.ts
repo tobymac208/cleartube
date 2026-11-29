@@ -93,3 +93,14 @@ export function passwordChangedNotice(to: string): MailMessage {
     ],
   });
 }
+
+export function signInAttemptsNotice(to: string, resetUrl: string): MailMessage {
+  return render(to, {
+    subject: "Failed sign-in attempts on your ClearTube account",
+    paragraphs: [
+      "Someone entered the wrong password for your ClearTube account several times, so password sign-in has been paused for a while.",
+      "If this was you, no action is needed: wait a few minutes, or reset your password. If it wasn't, your password wasn't accepted, but consider choosing a new one and adding a passkey.",
+    ],
+    action: { label: "Reset your password", url: resetUrl },
+  });
+}

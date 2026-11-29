@@ -10,6 +10,7 @@ import {
   settingsSchema,
 } from "@cleartube/shared";
 import { hashPassword, verifyPassword } from "../auth/password";
+import { checkPassword } from "../auth/passwordPolicy";
 import { deleteUserSessions, SESSION_COOKIE, sessionIsLive } from "../auth/sessions";
 import {
   EMAIL_TOKEN_COOLDOWN_MS,
@@ -129,6 +130,15 @@ export function meRoutes(ctx: AppContext) {
     if (!(await verifyPassword(body.data.currentPassword, row.password_hash))) {
       return jsonError(c, 403, "Your current password is incorrect");
     }
+    if (body.data.newPassword === body.data.currentPassword) {
+      return jsonError(c, 400, "Your new password must be different from your current one");
+    }
+    const problem = await checkPassword(
+      body.data.newPassword,
+      { email: row.email, displayName: row.display_name },
+      { pwned: ctx.pwned, logger: ctx.logger },
+    );
+    if (problem) return jsonError(c, 400, problem, [{ path: "newPassword", message: problem }]);
     const hash = await hashPassword(body.data.newPassword, ctx.passwordParams);
     const changed = transaction(db, () => {
       // This session may have been signed out while we were hashing.

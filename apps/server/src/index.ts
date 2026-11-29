@@ -8,6 +8,9 @@ import { Refresher } from "./content/refresher";
 import { YouTubeProvider } from "./content/youtube";
 import { openDb } from "./db";
 import { createLogger, parseLogLevel } from "./logger";
+import { deleteExpiredRateLimits } from "./http";
+import { HibpChecker } from "./auth/passwordPolicy";
+import { TurnstileVerifier } from "./auth/turnstile";
 import { createMailer } from "./mail/mailer";
 
 const config = loadConfig();
@@ -36,12 +39,28 @@ if (config.adminEmails.length === 0) {
   logger.info("ADMIN_EMAILS is not set: no one can use the admin pages");
 }
 
-const { app, ctx } = buildApp({ db, config, provider, mailer, logger, quota });
+const pwned = config.breachedPasswordCheck ? new HibpChecker() : undefined;
+const botCheck =
+  config.turnstileSiteKey && config.turnstileSecretKey
+    ? new TurnstileVerifier(config.turnstileSecretKey, config.rpId)
+    : undefined;
+if (!botCheck) {
+  (config.isProduction ? logger.warn : logger.info)(
+    "TURNSTILE_SITE_KEY/TURNSTILE_SECRET_KEY not set: sign-up has no bot check",
+  );
+}
+const { app, ctx } = buildApp({ db, config, provider, mailer, logger, quota, pwned, botCheck });
 
 const refresher = new Refresher(db, ctx.catalog, logger);
 refresher.start(config.refreshIntervalMinutes * 60 * 1000);
 
-const cleanup = setInterval(() => deleteExpiredSessions(db, Date.now()), 60 * 60 * 1000);
+const cleanup = setInterval(
+  () => {
+    deleteExpiredSessions(db, Date.now());
+    deleteExpiredRateLimits(db, Date.now());
+  },
+  60 * 60 * 1000,
+);
 cleanup.unref();
 
 const server = serve({ fetch: app.fetch, port: config.port }, (info) => {

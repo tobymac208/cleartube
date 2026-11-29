@@ -1,4 +1,4 @@
-import { passwordSchema } from "@cleartube/shared";
+import { passwordContextProblem, passwordSchema } from "@cleartube/shared";
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 import { api } from "../api";
@@ -32,8 +32,11 @@ export function ResetPasswordPage() {
     const form = new FormData(e.currentTarget);
     const password = String(form.get("password"));
     const parsed = passwordSchema.safeParse(password);
-    if (!parsed.success) {
-      setErrors({ password: parsed.error.issues[0]!.message });
+    const problem = parsed.success
+      ? passwordContextProblem(password)
+      : parsed.error.issues[0]!.message;
+    if (problem) {
+      setErrors({ password: problem });
       return;
     }
     if (password !== String(form.get("confirm"))) {
@@ -66,7 +69,7 @@ export function ResetPasswordPage() {
           label="New password"
           type="password"
           autoComplete="new-password"
-          hint="At least 10 characters."
+          hint="At least 15 characters. A few random words work well, like “violet kettle orbit drum”."
           error={errors.password}
         />
         <Field
