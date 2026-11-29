@@ -54,7 +54,7 @@ export function passwordContextProblem(
 ): string | null {
   const lower = password.toLowerCase();
   if (contextWords(ctx).some((w) => lower.includes(w))) {
-    return "Don't include your name, email or “Melwroll” in your password";
+    return "Don't include your name, email or the app's name (“Melwroll” or “ClearTube”) in your password";
   }
   const chars = [...lower.replace(/\s/g, "")];
   const counts = new Map<string, number>();

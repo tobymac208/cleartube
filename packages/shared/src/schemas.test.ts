@@ -49,7 +49,7 @@ describe("passwordContextProblem", () => {
   it("flags email and name parts, the service name, and repetition", () => {
     expect(passwordContextProblem("hopper loves cobol code", ctx)).toMatch(/name, email/);
     expect(passwordContextProblem("my melwroll password!", ctx)).toMatch(/Melwroll/);
-    expect(passwordContextProblem("my cleartube password!", ctx)).toMatch(/Melwroll/);
+    expect(passwordContextProblem("my cleartube password!", ctx)).toMatch(/ClearTube/);
     expect(passwordContextProblem("zzzzzzzzzzzzzzzzzz", ctx)).toMatch(/repetitive/);
     // Enough distinct characters, but one dominates.
     expect(passwordContextProblem("a".repeat(190) + "bcd", ctx)).toMatch(/repetitive/);

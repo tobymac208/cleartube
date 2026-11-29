@@ -28,7 +28,7 @@ COPY --from=build /release /app/release
 COPY scripts/container-start.sh /app/start.sh
 RUN mkdir -p /data && chown node:node /data
 # The database lives in /data: mount persistent storage there (a Railway
-# Volume, or `docker run -v melwroll-data:/data`). No VOLUME instruction:
+# Volume, or `docker run -v cleartube-data:/data`). No VOLUME instruction:
 # Railway rejects it. Starts as root only to fix the mount's ownership, then
 # drops to `node` (see scripts/container-start.sh).
 EXPOSE 8080

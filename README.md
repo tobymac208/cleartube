@@ -6,8 +6,9 @@ nothing else: no politics, no doomscrolling, no outrage bait. There's a daily
 limit of 50–100 reels, and when you reach it, you're done for the day.
 
 Formerly ClearTube: some internal names (the `@cleartube/*` packages, the
-`cleartube.db` file, the Railway service) keep the old name, since live
-infrastructure depends on them. Users only ever see Melwroll.
+`cleartube.db` file, the `cleartube-data` Docker volume and the Railway service)
+keep the old name, since live infrastructure depends on them. Users only ever
+see Melwroll.
 
 See [docs/PHASES.md](docs/PHASES.md) for the delivery plan and what each phase
 locks in.
@@ -126,7 +127,7 @@ Made for Kids, branding, privacy policy and terms).
 Run the image with a volume so the database survives restarts:
 
 ```sh
-docker run -p 8080:8080 -v melwroll-data:/data \
+docker run -p 8080:8080 -v cleartube-data:/data \
   -e APP_ORIGIN=https://your.domain -e YOUTUBE_API_KEY=... \
   ghcr.io/<owner>/<repo>:latest
 ```
