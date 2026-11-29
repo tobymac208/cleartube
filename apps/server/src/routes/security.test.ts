@@ -266,8 +266,8 @@ describe("TurnstileVerifier", () => {
   }
 
   it("accepts only successful tokens for the right action and hostname, without sending the IP", async () => {
-    const good = fakeFetch({ success: true, action: "register", hostname: "cleartube.app" });
-    const v = new TurnstileVerifier("secret", "cleartube.app", good.fn);
+    const good = fakeFetch({ success: true, action: "register", hostname: "melwroll.app" });
+    const v = new TurnstileVerifier("secret", "melwroll.app", good.fn);
     expect(await v.verify("tok", "register")).toBe(true);
     expect(good.calls[0]!.body).toBe("secret=secret&response=tok");
     expect(await v.verify("tok", "forgot")).toBe(false);
@@ -275,7 +275,7 @@ describe("TurnstileVerifier", () => {
 
     const otherSite = fakeFetch({ success: true, action: "register", hostname: "evil.example" });
     expect(
-      await new TurnstileVerifier("s", "cleartube.app", otherSite.fn).verify("t", "register"),
+      await new TurnstileVerifier("s", "melwroll.app", otherSite.fn).verify("t", "register"),
     ).toBe(false);
   });
 

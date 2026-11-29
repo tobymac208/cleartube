@@ -26,7 +26,7 @@ export function RouteAnnouncer() {
 
   useEffect(() => {
     const title = TITLES[pathname];
-    document.title = title ? `${title} · ClearTube` : "ClearTube";
+    document.title = title ? `${title} · Melwroll` : "Melwroll";
     if (first.current) {
       first.current = false;
       return;

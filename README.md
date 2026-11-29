@@ -1,9 +1,13 @@
-# ClearTube
+# Melwroll
 
-Short-form video that's good for you. ClearTube shows Shorts about the things
+Short-form video that's good for you. Melwroll shows Shorts about the things
 you actually care about (coding, cars, martial arts, electronics, ...) and
 nothing else: no politics, no doomscrolling, no outrage bait. There's a daily
 limit of 50–100 reels, and when you reach it, you're done for the day.
+
+Formerly ClearTube: some internal names (the `@cleartube/*` packages, the
+`cleartube.db` file, the Railway service) keep the old name, since live
+infrastructure depends on them. Users only ever see Melwroll.
 
 See [docs/PHASES.md](docs/PHASES.md) for the delivery plan and what each phase
 locks in.
@@ -24,15 +28,15 @@ Cloud Console and set it in `.env`.
 
 ## Scripts
 
-| Command                       | What it does                       |
-| ----------------------------- | ---------------------------------- |
-| `pnpm dev`                    | Run web and API with hot reload    |
-| `pnpm test`                   | Run all unit and integration tests |
-| `pnpm lint`                   | ESLint                             |
-| `pnpm typecheck`              | TypeScript across all packages     |
-| `pnpm format`                 | Prettier                           |
-| `pnpm build`                  | Production build of every package  |
-| `docker build -t cleartube .` | Single-container production image  |
+| Command                      | What it does                       |
+| ---------------------------- | ---------------------------------- |
+| `pnpm dev`                   | Run web and API with hot reload    |
+| `pnpm test`                  | Run all unit and integration tests |
+| `pnpm lint`                  | ESLint                             |
+| `pnpm typecheck`             | TypeScript across all packages     |
+| `pnpm format`                | Prettier                           |
+| `pnpm build`                 | Production build of every package  |
+| `docker build -t melwroll .` | Single-container production image  |
 
 ## Layout
 
@@ -69,26 +73,26 @@ what the API would.
 
 ## Configuration
 
-| Variable                                      | Default                          | Notes                                                                  |
-| --------------------------------------------- | -------------------------------- | ---------------------------------------------------------------------- |
-| `PORT`                                        | `8787` (`8080` in Docker)        |                                                                        |
-| `DATABASE_PATH`                               | `./cleartube.db`                 | `/data/cleartube.db` in Docker (a volume)                              |
-| `APP_ORIGIN`                                  | `http://localhost:5173`          | Origin allowed to make state-changing calls                            |
-| `YOUTUBE_API_KEY`                             | (empty)                          | Empty means demo content                                               |
-| `CONTENT_CACHE_HOURS`                         | `12`                             | Per-topic cache lifetime                                               |
-| `WEB_DIST_PATH`                               | (empty)                          | Serve the built web app from the API                                   |
-| `SMTP_URL`                                    | (empty)                          | Any SMTP provider; empty prints emails to the log                      |
-| `MAIL_FROM`                                   | `ClearTube <no-reply@localhost>` | Sender address                                                         |
-| `ADMIN_EMAILS`                                | (empty)                          | Comma-separated; verified accounts get `/admin`                        |
-| `YOUTUBE_DAILY_QUOTA`                         | `10000`                          | Refreshes stop before exceeding it                                     |
-| `LOG_LEVEL`                                   | `info`                           | JSON logs: `debug`, `info`, `warn`, `error`                            |
-| `REFRESH_INTERVAL_MINUTES`                    | `30`                             | Background topic refresh; `0` turns it off                             |
-| `BREACHED_PASSWORD_CHECK`                     | `true`                           | Check new passwords against Have I Been Pwned                          |
-| `TRUST_PROXY_HOPS`                            | `0`                              | Proxies appending to `X-Forwarded-For` (usually `1` when hosted)       |
-| `CLIENT_IP_HEADER`                            | (empty)                          | Header the proxy sets to the visitor IP (`x-real-ip` on Railway)       |
-| `TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY` | (empty)                          | Cloudflare Turnstile bot check; off when unset                         |
-| `ERROR_TRACKING_DSN`                          | (empty)                          | Sentry-protocol DSN (Sentry, GlitchTip, Bugsink); logs only when unset |
-| `CONTACT_EMAIL`                               | (empty)                          | Privacy contact shown in the privacy policy                            |
+| Variable                                      | Default                         | Notes                                                                  |
+| --------------------------------------------- | ------------------------------- | ---------------------------------------------------------------------- |
+| `PORT`                                        | `8787` (`8080` in Docker)       |                                                                        |
+| `DATABASE_PATH`                               | `./cleartube.db`                | `/data/cleartube.db` in Docker (a volume)                              |
+| `APP_ORIGIN`                                  | `http://localhost:5173`         | Origin allowed to make state-changing calls                            |
+| `YOUTUBE_API_KEY`                             | (empty)                         | Empty means demo content                                               |
+| `CONTENT_CACHE_HOURS`                         | `12`                            | Per-topic cache lifetime                                               |
+| `WEB_DIST_PATH`                               | (empty)                         | Serve the built web app from the API                                   |
+| `SMTP_URL`                                    | (empty)                         | Any SMTP provider; empty prints emails to the log                      |
+| `MAIL_FROM`                                   | `Melwroll <no-reply@localhost>` | Sender address                                                         |
+| `ADMIN_EMAILS`                                | (empty)                         | Comma-separated; verified accounts get `/admin`                        |
+| `YOUTUBE_DAILY_QUOTA`                         | `10000`                         | Refreshes stop before exceeding it                                     |
+| `LOG_LEVEL`                                   | `info`                          | JSON logs: `debug`, `info`, `warn`, `error`                            |
+| `REFRESH_INTERVAL_MINUTES`                    | `30`                            | Background topic refresh; `0` turns it off                             |
+| `BREACHED_PASSWORD_CHECK`                     | `true`                          | Check new passwords against Have I Been Pwned                          |
+| `TRUST_PROXY_HOPS`                            | `0`                             | Proxies appending to `X-Forwarded-For` (usually `1` when hosted)       |
+| `CLIENT_IP_HEADER`                            | (empty)                         | Header the proxy sets to the visitor IP (`x-real-ip` on Railway)       |
+| `TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY` | (empty)                         | Cloudflare Turnstile bot check; off when unset                         |
+| `ERROR_TRACKING_DSN`                          | (empty)                         | Sentry-protocol DSN (Sentry, GlitchTip, Bugsink); logs only when unset |
+| `CONTACT_EMAIL`                               | (empty)                         | Privacy contact shown in the privacy policy                            |
 
 ## Monitoring
 
@@ -122,14 +126,14 @@ Made for Kids, branding, privacy policy and terms).
 Run the image with a volume so the database survives restarts:
 
 ```sh
-docker run -p 8080:8080 -v cleartube-data:/data \
+docker run -p 8080:8080 -v melwroll-data:/data \
   -e APP_ORIGIN=https://your.domain -e YOUTUBE_API_KEY=... \
   ghcr.io/<owner>/<repo>:latest
 ```
 
 ## Deploying
 
-ClearTube deploys to Railway, with a hard spending limit; see [docs/DEPLOY.md](docs/DEPLOY.md).
+Melwroll deploys to Railway, with a hard spending limit; see [docs/DEPLOY.md](docs/DEPLOY.md).
 
 ### Before deploying
 

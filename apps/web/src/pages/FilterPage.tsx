@@ -26,11 +26,11 @@ export function FilterPage() {
       <h1>How the filter works</h1>
       <p className="muted">
         Every reel is checked before it reaches your feed, when it&apos;s fetched and again when
-        it&apos;s shown, so new rules apply straight away. ClearTube leans strict: it&apos;s better
+        it&apos;s shown, so new rules apply straight away. Melwroll leans strict: it&apos;s better
         to skip a good reel than to show you a harmful one.
       </p>
       <p className="muted small">
-        The filter, your topics and the daily limit are ClearTube&apos;s choices, not limits set by
+        The filter, your topics and the daily limit are Melwroll&apos;s choices, not limits set by
         YouTube. Everything else is still on{" "}
         <a href="https://www.youtube.com" target="_blank" rel="noopener noreferrer">
           YouTube

@@ -30,9 +30,9 @@ export function AgreePage() {
           <Logo />
           <h1>Before you continue</h1>
           <p>
-            ClearTube now has <Link to="/terms">Terms of Use</Link> and a{" "}
-            <Link to="/privacy">Privacy Policy</Link>. They explain how ClearTube uses YouTube and
-            your data. Please read and agree to them to keep using ClearTube.
+            Melwroll now has <Link to="/terms">Terms of Use</Link> and a{" "}
+            <Link to="/privacy">Privacy Policy</Link>. They explain how Melwroll uses YouTube and
+            your data. Please read and agree to them to keep using Melwroll.
           </p>
           <label className="checkbox">
             <input

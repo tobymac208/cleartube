@@ -28,7 +28,7 @@ export function WhySeeing({ topicLabel }: { topicLabel: string }) {
         it&rdquo;.
       </p>
       <p className="small">
-        It also passed ClearTube&apos;s filter: no politics, distressing news, outrage, clickbait or
+        It also passed Melwroll&apos;s filter: no politics, distressing news, outrage, clickbait or
         low-effort signals, and none of your own blocked words.{" "}
         <Link to="/filter">How the filter works</Link>
       </p>
@@ -60,7 +60,7 @@ export function ReportReel({ video }: { video: Video }) {
   if (state === "done") {
     return (
       <p role="status" className="small muted">
-        Thanks. Reports like this help keep ClearTube clean for everyone.
+        Thanks. Reports like this help keep Melwroll clean for everyone.
       </p>
     );
   }

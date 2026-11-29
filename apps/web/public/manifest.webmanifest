@@ -1,6 +1,6 @@
 {
-  "name": "ClearTube",
-  "short_name": "ClearTube",
+  "name": "Melwroll",
+  "short_name": "Melwroll",
   "description": "Short videos about what you care about, with a daily limit.",
   "start_url": "/feed",
   "scope": "/",

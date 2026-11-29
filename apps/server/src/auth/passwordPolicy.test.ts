@@ -18,7 +18,7 @@ describe("checkPassword (NIST SP 800-63B rev 4)", () => {
   it("rejects the person's email name, display name and the service name", async () => {
     expect(await checkPassword("lovelace is my favourite", ctx)).toMatch(/name, email/);
     expect(await checkPassword("my-ada.lovelace-secret", ctx)).toMatch(/name, email/);
-    expect(await checkPassword("ClearTube rocks forever", ctx)).toMatch(/ClearTube/);
+    expect(await checkPassword("Melwroll rocks forever", ctx)).toMatch(/Melwroll/);
   });
 
   it("rejects repetitive passwords", async () => {

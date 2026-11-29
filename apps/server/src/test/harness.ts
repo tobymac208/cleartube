@@ -19,7 +19,7 @@ export const testConfig: Config = {
   logLevel: undefined,
   breachedPasswordCheck: false,
   smtpUrl: undefined,
-  mailFrom: "ClearTube <test@example.com>",
+  mailFrom: "Melwroll <test@example.com>",
   isProduction: false,
   release: "test",
   trustProxyHops: 0,

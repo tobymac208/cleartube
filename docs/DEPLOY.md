@@ -1,4 +1,4 @@
-# Deploying ClearTube to Railway
+# Deploying Melwroll to Railway
 
 One service built from the [`Dockerfile`](../Dockerfile), with a volume at `/data`
 for the SQLite database, on Railway's **Hobby plan ($5/month, $5 of usage

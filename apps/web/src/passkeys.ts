@@ -14,7 +14,7 @@ export { browserSupportsWebAuthn as passkeysSupported };
 export function passkeyErrorMessage(err: unknown): string {
   if (err instanceof Error) {
     if (err.name === "NotAllowedError") return "The passkey request was cancelled or timed out.";
-    if (err.name === "InvalidStateError") return "This device already has a passkey for ClearTube.";
+    if (err.name === "InvalidStateError") return "This device already has a passkey for Melwroll.";
     return err.message;
   }
   return "Something went wrong with the passkey.";
@@ -29,7 +29,7 @@ export async function addPasskey(name: string): Promise<Passkey> {
   return api.passkeys.register({ challengeId, response, name });
 }
 
-/** Sign in with any passkey this device holds for ClearTube. */
+/** Sign in with any passkey this device holds for Melwroll. */
 export async function signInWithPasskey(): Promise<User> {
   const { challengeId, options } = await api.passkeys.loginOptions();
   const response = await startAuthentication({

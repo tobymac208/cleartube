@@ -28,7 +28,7 @@ export class HibpChecker implements PwnedChecker {
     const suffix = hash.slice(5);
     try {
       const res = await this.fetchFn(`https://api.pwnedpasswords.com/range/${prefix}`, {
-        headers: { "Add-Padding": "true", "User-Agent": "cleartube-password-check" },
+        headers: { "Add-Padding": "true", "User-Agent": "melwroll-password-check" },
         signal: AbortSignal.timeout(this.timeoutMs),
       });
       if (!res.ok) return null;

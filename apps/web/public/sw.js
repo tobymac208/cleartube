@@ -1,12 +1,12 @@
 /*
- * ClearTube service worker. Deliberately minimal:
+ * Melwroll service worker. Deliberately minimal:
  * - pages: network first, falling back to an offline page;
  * - hashed build assets (/assets/*): cache first (they never change);
  * - the API (/api/*) and YouTube embeds: never touched, never cached, so feed
  *   data, limits and sessions always come from the server.
  */
 const VERSION = "v1";
-const CACHE = `cleartube-${VERSION}`;
+const CACHE = `melwroll-${VERSION}`;
 const PRECACHE = ["/offline.html", "/offline.css", "/favicon.svg", "/icons/icon-192.png"];
 
 self.addEventListener("install", (event) => {

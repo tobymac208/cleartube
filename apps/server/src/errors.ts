@@ -197,7 +197,7 @@ export class EnvelopeReporter implements ErrorReporter {
       method: "POST",
       headers: {
         "content-type": "application/x-sentry-envelope",
-        "x-sentry-auth": `Sentry sentry_version=7, sentry_key=${this.dsn.key}, sentry_client=cleartube/1.0`,
+        "x-sentry-auth": `Sentry sentry_version=7, sentry_key=${this.dsn.key}, sentry_client=melwroll/1.0`,
       },
       body: envelope,
       // A redirect could resend the key and report somewhere unchecked (even

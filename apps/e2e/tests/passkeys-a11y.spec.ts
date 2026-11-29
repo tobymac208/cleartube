@@ -64,7 +64,7 @@ test("the app is installable: manifest, icons and service worker are served", as
   await page.goto("/login");
   const href = await page.locator('link[rel="manifest"]').getAttribute("href");
   const manifest = await (await request.get(href!)).json();
-  expect(manifest).toMatchObject({ name: "ClearTube", display: "standalone", start_url: "/feed" });
+  expect(manifest).toMatchObject({ name: "Melwroll", display: "standalone", start_url: "/feed" });
   for (const icon of manifest.icons as { src: string }[]) {
     expect((await request.get(icon.src)).ok(), icon.src).toBe(true);
   }
@@ -113,6 +113,6 @@ test("keyboard users can skip to content, and navigation moves focus and updates
   await expect(skip).toBeFocused();
 
   await page.getByRole("link", { name: "Settings" }).click();
-  await expect(page).toHaveTitle("Settings · ClearTube");
+  await expect(page).toHaveTitle("Settings · Melwroll");
   await expect(page.locator("main")).toBeFocused();
 });

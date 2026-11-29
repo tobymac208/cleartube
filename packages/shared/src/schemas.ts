@@ -31,7 +31,14 @@ export const MAX_SINGLE_CHARACTER_SHARE = 0.5;
 /** Words too tied to the account or the service to be part of its password. */
 function contextWords(ctx: { email?: string; displayName?: string }): string[] {
   const local = (ctx.email ?? "").split("@")[0] ?? "";
-  return ["cleartube", local, ...local.split(/[._+-]+/), ...(ctx.displayName ?? "").split(/\s+/)]
+  // The app's former name too, since longtime users may still think of it.
+  return [
+    "melwroll",
+    "cleartube",
+    local,
+    ...local.split(/[._+-]+/),
+    ...(ctx.displayName ?? "").split(/\s+/),
+  ]
     .map((w) => w.toLowerCase())
     .filter((w) => w.length >= 4);
 }
@@ -47,7 +54,7 @@ export function passwordContextProblem(
 ): string | null {
   const lower = password.toLowerCase();
   if (contextWords(ctx).some((w) => lower.includes(w))) {
-    return "Don't include your name, email or “ClearTube” in your password";
+    return "Don't include your name, email or “Melwroll” in your password";
   }
   const chars = [...lower.replace(/\s/g, "")];
   const counts = new Map<string, number>();
@@ -77,7 +84,7 @@ export const registerSchema = z.object({
   password: passwordSchema,
   displayName: displayNameSchema,
   timezone: timeZoneSchema.optional(),
-  /** Agreement to ClearTube's terms (which include YouTube's) and privacy policy. */
+  /** Agreement to Melwroll's terms (which include YouTube's) and privacy policy. */
   acceptTerms: z.literal(true, "Please agree to the Terms and Privacy Policy"),
   ...botFields,
 });
