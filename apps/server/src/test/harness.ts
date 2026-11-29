@@ -27,6 +27,8 @@ export const testConfig: Config = {
   turnstileSiteKey: undefined,
   turnstileSecretKey: undefined,
   webDistPath: undefined,
+  errorTrackingDsn: undefined,
+  contactEmail: undefined,
 };
 
 export function rawVideo(id: string, overrides: Partial<RawVideo> = {}): RawVideo {
@@ -122,6 +124,7 @@ export function makeTestApp(overrides: Partial<AppDeps> = {}) {
     clearCookies: () => (cookie = ""),
     async signUp(email = "ada@example.com", topics = ["coding", "cars"]) {
       const r = await request("POST", "/api/auth/register", {
+        acceptTerms: true,
         email,
         password: "correct horse battery",
         displayName: "Ada",

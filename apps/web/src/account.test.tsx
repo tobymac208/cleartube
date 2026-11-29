@@ -16,7 +16,7 @@ const TOKEN = "t".repeat(43);
 
 beforeEach(() => {
   vi.resetAllMocks();
-  mocked.config.mockResolvedValue({ turnstileSiteKey: null });
+  mocked.config.mockResolvedValue({ turnstileSiteKey: null, contactEmail: null });
   mocked.passkeys.list.mockResolvedValue([]);
   mocked.me.mockRejectedValue(new ApiError(401, "Not signed in"));
 });

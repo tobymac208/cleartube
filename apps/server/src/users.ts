@@ -16,6 +16,7 @@ interface UserRow {
   quiet_end: string | null;
   break_every: number;
   blocked_words: string;
+  terms_accepted_at: string | null;
 }
 
 export function findUserByEmail(db: Db, email: string): UserRow | undefined {
@@ -91,6 +92,7 @@ export function toUser(db: Db, row: UserRow, now: Date): User {
     breakEvery: row.break_every,
     blockedWords: blockedWordsOf(row),
     topics: getUserTopics(db, row.id).map((t) => t.topicId),
+    termsAccepted: row.terms_accepted_at !== null,
   };
 }
 

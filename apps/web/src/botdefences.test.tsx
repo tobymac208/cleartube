@@ -16,7 +16,7 @@ const widget = { callback: (_t: string) => {}, renders: 0 };
 
 beforeEach(() => {
   vi.resetAllMocks();
-  mocked.config.mockResolvedValue({ turnstileSiteKey: "site-key-123" });
+  mocked.config.mockResolvedValue({ turnstileSiteKey: "site-key-123", contactEmail: null });
   mocked.me.mockRejectedValue(new ApiError(401, "Not signed in"));
   mocked.passkeys.list.mockResolvedValue([]);
   mocked.feed.mockResolvedValue({
@@ -62,6 +62,7 @@ async function fillRegister() {
   await user.type(screen.getByLabelText("Email"), "ada@example.com");
   await user.type(screen.getByLabelText("Password"), "violet kettle orbit drum");
   await user.type(screen.getByLabelText("Confirm password"), "violet kettle orbit drum");
+  await user.click(screen.getByRole("checkbox", { name: /I agree/ }));
   return user;
 }
 

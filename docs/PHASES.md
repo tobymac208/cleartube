@@ -175,15 +175,13 @@ ever narrowing to nothing.
   topic, generic and admin-blocked tags excluded) become extra search queries,
   such as "jiu jitsu martial arts". Searches stay per topic, so quota use is
   unchanged.
-- **Evergreen, educational content:** like-to-view ratio from the API (fetched
-  in the same `videos.list` call, so no extra quota) scores ±0.5 around a typical
-  3%, ignored under 1,000 views or when likes are hidden. Education, Science &
-  Technology and Howto categories get +0.25. Counts are refreshed when a video is
-  found again.
-- Ranking internals (tags, counts, channel ids) are never sent to the client.
+- **Evergreen, educational content:** Education, Science & Technology and Howto
+  categories get +0.25. (A like-to-view ratio signal was removed in Phase 9:
+  YouTube's policy III.E.4.h forbids scores derived from likes and views.)
+- Ranking internals (tags, channel ids) are never sent to the client.
 
 **Exit criteria:** deterministic ranking tests for each signal
-(`apps/server/src/feed/scoring.test.ts`), learned queries and stored counts
+(`apps/server/src/feed/scoring.test.ts`), learned queries
 (`apps/server/src/content/catalog.test.ts`), and end-to-end channel drop/boost
 through the API (`apps/server/src/routes/feed.test.ts`, "personalisation").
 
@@ -324,9 +322,34 @@ deploy webhook and verifies `/api/health`; Dependabot.
   sign-in using Chromium's virtual authenticator, axe WCAG 2.2 AA scans of the
   main pages, the PWA manifest and service worker, and keyboard navigation.
 
+**Done (stage 4, monitoring & YouTube API compliance):**
+
+- **Error tracking** with any Sentry-protocol service (`ERROR_TRACKING_DSN`):
+  error log lines, uncaught exceptions and unhandled rejections on the server,
+  and uncaught, unhandled-rejection and render errors in the browser (posted to
+  `/api/client-errors`, so the CSP stays `'self'`). No SDK: events are scrubbed
+  of query strings, emails and tokens, carry no IPs, cookies or user details,
+  and are deduplicated (once a minute) and capped (30 a minute). A fallback
+  screen replaces a blank page when rendering fails.
+- **Health for uptime monitors:** `/api/health` checks the database (503 when
+  unusable) and warns, with 200, about stale content and an exhausted quota.
+- **YouTube API compliance review** ([YOUTUBE_COMPLIANCE.md](YOUTUBE_COMPLIANCE.md)):
+  stored video data is refreshed or deleted within 30 days (rated videos
+  re-fetched with `videos.list`, removed ones deleted); Made for Kids videos
+  are skipped; view and like counts are no longer fetched or used; a "Developed
+  with YouTube" logo links each reel to YouTube; the player keeps YouTube's
+  200×200 px minimum; Privacy Policy and Terms of Use pages, agreement required
+  at sign-up and from existing accounts before the feed opens.
+- Exit criteria: `apps/server/src/errors.test.ts`,
+  `apps/server/src/routes/observability.test.ts` (health, client errors,
+  agreement), retention and Made for Kids tests in
+  `apps/server/src/content/catalog.test.ts` and `youtube.test.ts`, web tests
+  (`apps/web/src/errorReporting.test.tsx`, `apps/web/src/legal.test.tsx`), and
+  axe scans of `/privacy` and `/terms` in the end-to-end suite.
+
 **Next:**
 
 - Postgres (and Redis for rate limiting) for running more than one instance.
-- Error tracking and uptime alerts.
 - A manual screen-reader pass (VoiceOver, NVDA) to complement the automated checks.
-- YouTube API Services compliance review before requesting more quota.
+- Before applying for more YouTube quota: settle the app-name question in
+  [YOUTUBE_COMPLIANCE.md](YOUTUBE_COMPLIANCE.md) and complete the API Compliance Audit.

@@ -1,5 +1,6 @@
 import { NavLink, Outlet, useNavigate } from "react-router";
 import { useAuth } from "../auth";
+import { LegalFooter } from "./LegalFooter";
 import { VerifyBanner } from "./VerifyBanner";
 
 export function Logo() {
@@ -44,6 +45,7 @@ export function Layout() {
       <main className="content" id="main" tabIndex={-1}>
         <Outlet />
       </main>
+      <LegalFooter />
     </div>
   );
 }

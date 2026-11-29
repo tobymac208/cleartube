@@ -7,6 +7,7 @@ import { Honeypot } from "../components/BotDefences";
 import { useBotCheck } from "../components/useBotCheck";
 import { Field } from "../components/Field";
 import { Logo } from "../components/Layout";
+import { LegalFooter } from "../components/LegalFooter";
 
 export function RegisterPage() {
   const { register } = useAuth();
@@ -22,6 +23,7 @@ export function RegisterPage() {
       displayName: String(form.get("displayName")),
       email: String(form.get("email")),
       password: String(form.get("password")),
+      acceptTerms: form.get("acceptTerms") === "on",
     };
     // Validate with the same schema the server uses, for instant feedback.
     const parsed = registerSchema.safeParse(input);
@@ -46,6 +48,7 @@ export function RegisterPage() {
     try {
       await register({
         ...input,
+        acceptTerms: true,
         captchaToken: bot.token ?? undefined,
         website: String(form.get("website") ?? "") || undefined,
       });
@@ -88,6 +91,32 @@ export function RegisterPage() {
           autoComplete="new-password"
           error={errors.confirmPassword}
         />
+        <label className="checkbox">
+          <input
+            type="checkbox"
+            name="acceptTerms"
+            aria-required="true"
+            aria-invalid={!!errors.acceptTerms}
+            aria-describedby={errors.acceptTerms ? "acceptTerms-error" : undefined}
+          />{" "}
+          I agree to the{" "}
+          <Link to="/terms" target="_blank">
+            Terms of Use
+          </Link>{" "}
+          (including the{" "}
+          <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener noreferrer">
+            YouTube Terms of Service
+          </a>
+          ) and the{" "}
+          <Link to="/privacy" target="_blank">
+            Privacy Policy
+          </Link>
+        </label>
+        {errors.acceptTerms && (
+          <p id="acceptTerms-error" role="alert" className="error small">
+            {errors.acceptTerms}
+          </p>
+        )}
         <Honeypot />
         {bot.widget}
         {errors.form && (
@@ -102,6 +131,7 @@ export function RegisterPage() {
           Already have an account? <Link to="/login">Sign in</Link>
         </p>
       </form>
+      <LegalFooter />
     </main>
   );
 }

@@ -18,6 +18,7 @@ export const testUser: User = {
   breakEvery: 15,
   blockedWords: [],
   topics: ["coding", "cars"],
+  termsAccepted: true,
 };
 
 export function video(id: string, overrides: Partial<Video> = {}): Video {

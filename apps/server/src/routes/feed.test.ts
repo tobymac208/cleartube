@@ -240,7 +240,7 @@ describe("personalisation", () => {
     const t = setup();
     await t.signUp("ada@example.com", ["coding"]);
     const [item] = (await t.request("GET", "/api/feed")).body.items;
-    for (const key of ["channelKey", "tags", "categoryId", "viewCount", "likeCount"]) {
+    for (const key of ["channelKey", "tags", "categoryId"]) {
       expect(item).not.toHaveProperty(key);
     }
   });

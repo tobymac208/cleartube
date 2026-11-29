@@ -55,9 +55,17 @@ export function authRoutes(deps: AppContext) {
     const passwordHash = await hashPassword(password, deps.passwordParams);
     const result = db
       .prepare(
-        "INSERT INTO users (email, password_hash, display_name, timezone, daily_limit) VALUES (?, ?, ?, ?, ?)",
+        `INSERT INTO users (email, password_hash, display_name, timezone, daily_limit, terms_accepted_at)
+         VALUES (?, ?, ?, ?, ?, ?)`,
       )
-      .run(email, passwordHash, displayName, timezone ?? "UTC", DAILY_LIMIT_DEFAULT);
+      .run(
+        email,
+        passwordHash,
+        displayName,
+        timezone ?? "UTC",
+        DAILY_LIMIT_DEFAULT,
+        now().toISOString(),
+      );
     const userId = Number(result.lastInsertRowid);
     sendVerificationEmail(deps, userId);
     startSession(c, userId);

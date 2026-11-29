@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { useAuth } from "../auth";
 import { Logo } from "../components/Layout";
+import { LegalFooter } from "../components/LegalFooter";
 import { passkeyErrorMessage, passkeysSupported } from "../passkeys";
 
 export function LoginPage() {
@@ -81,6 +82,7 @@ export function LoginPage() {
           New here? <Link to="/register">Create an account</Link>
         </p>
       </form>
+      <LegalFooter />
     </main>
   );
 }

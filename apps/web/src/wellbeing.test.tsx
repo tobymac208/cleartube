@@ -30,7 +30,7 @@ function feed(overrides: Partial<FeedResponse> = {}): FeedResponse {
 
 beforeEach(() => {
   vi.resetAllMocks();
-  mocked.config.mockResolvedValue({ turnstileSiteKey: null });
+  mocked.config.mockResolvedValue({ turnstileSiteKey: null, contactEmail: null });
   mocked.passkeys.list.mockResolvedValue([]);
   mocked.me.mockResolvedValue(testUser);
 });

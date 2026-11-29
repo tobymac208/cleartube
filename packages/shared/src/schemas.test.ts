@@ -7,11 +7,20 @@ describe("registerSchema", () => {
       email: "  Ada@Example.com ",
       password: "correct horse kite",
       displayName: " Ada ",
+      acceptTerms: true,
     });
     expect(ok.email).toBe("ada@example.com");
     expect(ok.displayName).toBe("Ada");
     expect(
       registerSchema.safeParse({ email: "a@b.co", password: "short", displayName: "A" }).success,
+    ).toBe(false);
+    expect(
+      registerSchema.safeParse({
+        email: "a@b.co",
+        password: "correct horse kite",
+        displayName: "A",
+        acceptTerms: false,
+      }).success,
     ).toBe(false);
   });
 });

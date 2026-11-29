@@ -21,7 +21,7 @@ beforeEach(() => {
 it("retries loading the bot-check config after a failure instead of disabling it for good", async () => {
   mocked.config
     .mockRejectedValueOnce(new Error("network blip"))
-    .mockResolvedValue({ turnstileSiteKey: "site-key-123" });
+    .mockResolvedValue({ turnstileSiteKey: "site-key-123", contactEmail: null });
   mocked.register.mockRejectedValue(
     new ApiError(400, "Please complete the security check and try again"),
   );
@@ -31,6 +31,7 @@ it("retries loading the bot-check config after a failure instead of disabling it
   await user.type(screen.getByLabelText("Email"), "ada@example.com");
   await user.type(screen.getByLabelText("Password"), "violet kettle orbit drum");
   await user.type(screen.getByLabelText("Confirm password"), "violet kettle orbit drum");
+  await user.click(screen.getByRole("checkbox", { name: /I agree/ }));
   await user.click(screen.getByRole("button", { name: "Create account" }));
 
   // The server rejected the unchecked sign-up; the config is fetched again and the

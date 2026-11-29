@@ -13,9 +13,6 @@ export interface RawVideo {
   thumbnailUrl: string;
   durationSeconds: number | null;
   publishedAt: string | null;
-  /** Public counts at fetch time; null when hidden or unknown. */
-  viewCount?: number | null;
-  likeCount?: number | null;
   demo: boolean;
 }
 
@@ -25,4 +22,11 @@ export interface VideoProvider {
   readonly costPerSearch?: number;
   /** Find short-form videos for a topic. `attempt` rotates through the topic's queries. */
   search(topic: Topic, attempt: number): Promise<RawVideo[]>;
+  /**
+   * Current data for known videos (at most 50 ids). Videos that are gone, no
+   * longer public or embeddable, or Made for Kids are left out of the result.
+   */
+  lookup?(ids: readonly string[]): Promise<RawVideo[]>;
+  /** Quota units one lookup costs. */
+  readonly costPerLookup?: number;
 }

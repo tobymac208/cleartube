@@ -46,6 +46,15 @@ export function meRoutes(ctx: AppContext) {
   }
   const STALE = "Your account's sign-in details just changed. Please sign in again.";
 
+  /** Agree to the Terms and Privacy Policy (accounts created before they existed). */
+  app.post("/accept-terms", (c) => {
+    const userId = c.get("userId");
+    db.prepare(
+      "UPDATE users SET terms_accepted_at = COALESCE(terms_accepted_at, ?) WHERE id = ?",
+    ).run(now().toISOString(), userId);
+    return c.json({ user: toUser(db, findUserRow(db, userId)!, now()) });
+  });
+
   app.get("/interests", (c) => c.json({ topics: getUserTopics(db, c.get("userId")) }));
 
   /** Replace the set of followed topics. Weights of topics that stay are kept. */

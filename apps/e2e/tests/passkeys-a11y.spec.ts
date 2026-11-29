@@ -9,6 +9,7 @@ async function signUpWithTopic(page: Page, email: string) {
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
   await page.getByLabel("Confirm password").fill(PASSWORD);
+  await page.getByRole("checkbox", { name: /I agree/ }).check();
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page.getByRole("heading", { name: /what are you into/i })).toBeVisible();
   await page.getByRole("button", { name: "Coding" }).click();
@@ -79,7 +80,7 @@ test("the app is installable: manifest, icons and service worker are served", as
 });
 
 test("main pages pass automated WCAG 2.2 AA checks", async ({ page }) => {
-  for (const path of ["/login", "/register", "/forgot-password"]) {
+  for (const path of ["/login", "/register", "/forgot-password", "/privacy", "/terms"]) {
     await page.goto(path);
     await expect(page.locator("main h1")).toBeVisible();
     await expectAccessible(page, path);

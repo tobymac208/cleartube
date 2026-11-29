@@ -23,8 +23,6 @@ interface VideoRow {
   thumbnail_url: string;
   duration_seconds: number | null;
   published_at: string | null;
-  view_count: number | null;
-  like_count: number | null;
   demo: number;
 }
 
@@ -47,6 +45,23 @@ const POOL_SIZE = 100;
 export const MAX_LEARNED_QUERIES = 3;
 /** 👍 reels considered when learning sub-topic queries (most recent first). */
 const LEARNING_WINDOW = 500;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+/**
+ * YouTube's policies (III.E.4) allow storing API data for at most 30 days
+ * before it must be refreshed or deleted. Videos people rated are refreshed
+ * from 25 days, leaving time to retry; anything not refreshed by 30 days is deleted.
+ */
+export const REFRESH_AFTER_MS = 25 * DAY_MS;
+export const MAX_AGE_MS = 30 * DAY_MS;
+
+export interface RetentionResult {
+  refreshed: number;
+  /** Rated videos YouTube no longer returns (deleted, private, Made for Kids, ...). */
+  gone: number;
+  /** Videos deleted for not having been refreshed within MAX_AGE_MS. */
+  expired: number;
+}
 
 function passesFilter(
   v: {
@@ -205,18 +220,18 @@ export class Catalog {
       );
   }
 
+  /**
+   * Insert new videos, or bring known ones up to date with YouTube (so metadata
+   * changes show and the 30-day clock restarts). A known video keeps its topic
+   * and its place in the newest-first order.
+   */
   private store(topicId: TopicId, videos: RawVideo[], now: number): void {
-    // A video found again keeps its topic and position but gets fresh counts
-    // (null when they're now hidden). A missing channel id never erases a known one.
     const insert = this.db.prepare(
       `INSERT INTO videos
         (id, topic_id, title, description, tags, category_id, channel_title, channel_id,
-         thumbnail_url, duration_seconds, published_at, view_count, like_count, demo, fetched_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT(id) DO UPDATE SET
-         channel_id = COALESCE(excluded.channel_id, channel_id),
-         view_count = excluded.view_count,
-         like_count = excluded.like_count`,
+         thumbnail_url, duration_seconds, published_at, demo, fetched_at, refreshed_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET ${REFRESH_COLUMNS}`,
     );
     for (const v of videos) {
       insert.run(
@@ -231,12 +246,89 @@ export class Catalog {
         v.thumbnailUrl,
         v.durationSeconds,
         v.publishedAt,
-        v.viewCount ?? null,
-        v.likeCount ?? null,
         v.demo ? 1 : 0,
+        now,
         now,
       );
     }
+  }
+
+  /**
+   * Keep stored YouTube data within the 30-day limit: refresh videos people
+   * have rated (their feedback drives personalisation) once they're
+   * REFRESH_AFTER_MS old, delete those YouTube no longer returns, and delete
+   * every video not refreshed within MAX_AGE_MS. Searches refresh the rest as a
+   * side effect. Demo content isn't YouTube data and is left alone.
+   */
+  async enforceRetention(): Promise<RetentionResult> {
+    const now = this.now();
+    const result: RetentionResult = { refreshed: 0, gone: 0, expired: 0 };
+    const lookup = this.provider.lookup?.bind(this.provider);
+    if (lookup) {
+      const due = (
+        this.db
+          .prepare(
+            `SELECT v.id FROM videos v
+             WHERE v.demo = 0 AND v.refreshed_at < ?
+               AND EXISTS (SELECT 1 FROM feedback f WHERE f.video_id = v.id)
+             ORDER BY v.refreshed_at`,
+          )
+          .all(now - REFRESH_AFTER_MS) as { id: string }[]
+      ).map((r) => r.id);
+
+      const update = this.db.prepare(
+        `UPDATE videos SET ${REFRESH_COLUMNS.replaceAll("excluded.", ":")} WHERE id = :id`,
+      );
+      const remove = this.db.prepare("DELETE FROM videos WHERE id = ?");
+      for (let i = 0; i < due.length; i += 50) {
+        const cost = this.provider.costPerLookup ?? 0;
+        if (cost && this.opts.budget && this.opts.budget.remaining() < cost) {
+          this.logger.warn("youtube quota exhausted, skipping retention refresh");
+          break;
+        }
+        const batch = due.slice(i, i + 50);
+        let fresh: RawVideo[];
+        try {
+          fresh = await lookup(batch);
+        } catch (err) {
+          // Retried on the next run; the 30-day deletion below is the backstop.
+          this.logger.error("retention refresh failed", { err });
+          break;
+        }
+        const byId = new Map(fresh.map((v) => [v.id, v]));
+        for (const id of batch) {
+          const v = byId.get(id);
+          if (!v) {
+            remove.run(id);
+            result.gone++;
+            continue;
+          }
+          update.run({
+            id,
+            title: v.title,
+            description: v.description,
+            tags: JSON.stringify(v.tags),
+            category_id: v.categoryId ?? null,
+            channel_title: v.channelTitle,
+            channel_id: v.channelId ?? null,
+            thumbnail_url: v.thumbnailUrl,
+            duration_seconds: v.durationSeconds,
+            published_at: v.publishedAt,
+            refreshed_at: this.now(),
+          });
+          result.refreshed++;
+        }
+      }
+    }
+    result.expired = Number(
+      this.db
+        .prepare("DELETE FROM videos WHERE demo = 0 AND refreshed_at < ?")
+        .run(now - MAX_AGE_MS).changes,
+    );
+    if (result.refreshed || result.gone || result.expired) {
+      this.logger.info("youtube data retention", { ...result });
+    }
+    return result;
   }
 
   /**
@@ -344,8 +436,6 @@ function toCandidate(r: VideoRow, tags: string[]): Candidate {
     channelKey: channelKey(r.channel_id, r.channel_title),
     tags,
     categoryId: r.category_id,
-    viewCount: r.view_count,
-    likeCount: r.like_count,
   };
 }
 
@@ -353,6 +443,19 @@ function toCandidate(r: VideoRow, tags: string[]): Candidate {
 export function channelKey(channelId: string | null, channelTitle: string): string {
   return channelId ?? `title:${channelTitle}`;
 }
+
+/** Columns brought up to date when YouTube returns a video again. */
+const REFRESH_COLUMNS = `
+  title = excluded.title,
+  description = excluded.description,
+  tags = excluded.tags,
+  category_id = excluded.category_id,
+  channel_title = excluded.channel_title,
+  channel_id = COALESCE(excluded.channel_id, channel_id),
+  thumbnail_url = excluded.thumbnail_url,
+  duration_seconds = excluded.duration_seconds,
+  published_at = excluded.published_at,
+  refreshed_at = excluded.refreshed_at`;
 
 /** The same key in SQL, for a `videos` row aliased as `v`. */
 export const CHANNEL_KEY_SQL = "COALESCE(v.channel_id, 'title:' || v.channel_title)";

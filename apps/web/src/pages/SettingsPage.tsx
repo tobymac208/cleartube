@@ -639,7 +639,9 @@ function DangerSection() {
     <div className="card danger">
       <h2>Delete account</h2>
       <p className="muted small">
-        Permanently deletes your account, interests and watch history. This can&apos;t be undone.
+        Permanently deletes your account, interests and watch history. This can&apos;t be undone. It
+        doesn&apos;t affect anything stored by YouTube or Google: manage that in your YouTube or
+        Google account.
       </p>
       {open ? (
         <form onSubmit={onSubmit}>

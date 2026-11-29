@@ -6,7 +6,11 @@ const creds = { email: "ada@example.com", password: "correct horse battery" };
 describe("auth", () => {
   it("registers, keeps the session, logs out and logs back in", async () => {
     const t = makeTestApp();
-    const reg = await t.request("POST", "/api/auth/register", { ...creds, displayName: "Ada" });
+    const reg = await t.request("POST", "/api/auth/register", {
+      acceptTerms: true,
+      ...creds,
+      displayName: "Ada",
+    });
     expect(reg.status).toBe(201);
     expect(reg.body.user).toMatchObject({ email: "ada@example.com", dailyLimit: 50, topics: [] });
     expect(reg.body.user).not.toHaveProperty("password_hash");
@@ -27,9 +31,14 @@ describe("auth", () => {
 
   it("treats email case-insensitively and rejects duplicates", async () => {
     const t = makeTestApp();
-    await t.request("POST", "/api/auth/register", { ...creds, displayName: "Ada" });
+    await t.request("POST", "/api/auth/register", {
+      acceptTerms: true,
+      ...creds,
+      displayName: "Ada",
+    });
     t.clearCookies();
     const dup = await t.request("POST", "/api/auth/register", {
+      acceptTerms: true,
       ...creds,
       email: "ADA@example.com",
       displayName: "Imposter",
@@ -42,7 +51,11 @@ describe("auth", () => {
 
   it("gives the same error for a wrong password and an unknown account", async () => {
     const t = makeTestApp();
-    await t.request("POST", "/api/auth/register", { ...creds, displayName: "Ada" });
+    await t.request("POST", "/api/auth/register", {
+      acceptTerms: true,
+      ...creds,
+      displayName: "Ada",
+    });
     t.clearCookies();
     const wrong = await t.request("POST", "/api/auth/login", {
       ...creds,
@@ -60,6 +73,7 @@ describe("auth", () => {
   it("validates input", async () => {
     const t = makeTestApp();
     const r = await t.request("POST", "/api/auth/register", {
+      acceptTerms: true,
       email: "not-an-email",
       password: "short",
       displayName: "",
@@ -77,7 +91,11 @@ describe("auth", () => {
       (await t.request("GET", "/api/auth/me", undefined, { cookie: "ct_session=forged" })).status,
     ).toBe(401);
 
-    await t.request("POST", "/api/auth/register", { ...creds, displayName: "Ada" });
+    await t.request("POST", "/api/auth/register", {
+      acceptTerms: true,
+      ...creds,
+      displayName: "Ada",
+    });
     t.setClock(new Date("2026-08-01T12:00:00Z")); // > 30 days later
     expect((await t.request("GET", "/api/auth/me")).status).toBe(401);
   });
@@ -139,6 +157,7 @@ describe("password policy on every new password", () => {
     const t = makeTestApp({ pwned: breached });
     const reg = (password: string) =>
       t.request("POST", "/api/auth/register", {
+        acceptTerms: true,
         email: "ada@example.com",
         password,
         displayName: "Ada Lovelace",
