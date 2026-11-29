@@ -39,10 +39,11 @@ export function App() {
         <Route path="/terms" element={<TermsPage />} />
         <Route element={<RequireAuth />}>
           <Route path="/agree" element={<AgreePage />} />
-          <Route element={<RequireTerms />}>
-            <Route element={<Layout />}>
+          <Route element={<Layout />}>
+            {/* Account settings, including deletion, stay reachable before agreeing. */}
+            <Route path="/settings" element={<SettingsPage />} />
+            <Route element={<RequireTerms />}>
               <Route path="/onboarding" element={<OnboardingPage />} />
-              <Route path="/settings" element={<SettingsPage />} />
               <Route path="/filter" element={<FilterPage />} />
               <Route path="/week" element={<WeekPage />} />
               <Route element={<RequireAdmin />}>

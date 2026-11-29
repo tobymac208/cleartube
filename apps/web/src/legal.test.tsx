@@ -36,6 +36,15 @@ describe("privacy policy and terms", () => {
 });
 
 describe("accounts that haven't agreed yet", () => {
+  it("can still reach Settings to delete their account", async () => {
+    mocked.me.mockResolvedValue({ ...testUser, termsAccepted: false });
+    mocked.passkeys.list.mockResolvedValue([]);
+    renderApp("/agree");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("link", { name: "delete your account" }));
+    expect(await screen.findByRole("heading", { name: "Delete account" })).toBeInTheDocument();
+  });
+
   it("are asked to agree before reaching the feed", async () => {
     mocked.me.mockResolvedValue({ ...testUser, termsAccepted: false });
     mocked.acceptTerms.mockResolvedValue({ ...testUser, termsAccepted: true });

@@ -92,8 +92,13 @@ export function RegisterPage() {
           error={errors.confirmPassword}
         />
         <label className="checkbox">
-          <input type="checkbox" name="acceptTerms" aria-invalid={!!errors.acceptTerms} /> I agree
-          to the{" "}
+          <input
+            type="checkbox"
+            name="acceptTerms"
+            aria-invalid={!!errors.acceptTerms}
+            aria-describedby={errors.acceptTerms ? "acceptTerms-error" : undefined}
+          />{" "}
+          I agree to the{" "}
           <Link to="/terms" target="_blank">
             Terms of Use
           </Link>{" "}
@@ -107,7 +112,7 @@ export function RegisterPage() {
           </Link>
         </label>
         {errors.acceptTerms && (
-          <p role="alert" className="error small">
+          <p id="acceptTerms-error" role="alert" className="error small">
             {errors.acceptTerms}
           </p>
         )}

@@ -133,7 +133,13 @@ describe("register", () => {
     await user.type(screen.getByLabelText("Password"), "violet kettle orbit drum");
     await user.type(screen.getByLabelText("Confirm password"), "violet kettle orbit drum");
     await user.click(screen.getByRole("button", { name: "Create account" }));
-    expect(await screen.findByText(/agree to the Terms/)).toBeInTheDocument();
+    expect(await screen.findByText(/agree to the Terms/)).toHaveAttribute(
+      "id",
+      "acceptTerms-error",
+    );
+    expect(screen.getByRole("checkbox", { name: /I agree/ })).toHaveAccessibleDescription(
+      /agree to the Terms/,
+    );
     expect(mocked.register).not.toHaveBeenCalled();
     for (const link of screen.getAllByRole("link", { name: "YouTube Terms of Service" })) {
       expect(link).toHaveAttribute("href", "https://www.youtube.com/t/terms");

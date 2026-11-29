@@ -46,6 +46,15 @@ describe("parseDsn", () => {
     );
   });
 
+  it("requires HTTPS, allowing plain HTTP only for a tracker on this machine", () => {
+    expect(() => parseDsn("http://k@errors.example.com/1")).toThrow(/https/);
+    expect(parseDsn("http://k@localhost:8000/1").envelopeUrl).toBe(
+      "http://localhost:8000/api/1/envelope/",
+    );
+    expect(() => parseDsn("http://k@127.0.0.1/1")).not.toThrow();
+    expect(() => parseDsn("ftp://k@errors.example.com/1")).toThrow();
+  });
+
   it("rejects DSNs without a key or project", () => {
     expect(() => parseDsn("https://errors.example.com/1")).toThrow();
     expect(() => parseDsn("https://k@errors.example.com/")).toThrow();

@@ -20,8 +20,11 @@ export interface HealthInputs {
   db: Db;
   now: () => Date;
   cacheMs: number;
-  /** Quota left today, and the cost of one search (absent for providers without a quota). */
-  quota?: { remaining: number; costPerSearch: number };
+  /**
+   * Reads quota left today and the cost of one search (absent for providers
+   * without a quota). Called inside the database check, since it reads the database.
+   */
+  quota?: () => { remaining: number; costPerSearch: number };
 }
 
 /**
@@ -34,6 +37,7 @@ export function checkHealth({ db, now, cacheMs, quota }: HealthInputs): HealthRe
   const warnings: string[] = [];
   let database: CheckStatus = "ok";
   let content: CheckStatus = "ok";
+  let quotaStatus: CheckStatus = "ok";
   try {
     db.prepare("SELECT 1").get();
     const stalest = db
@@ -46,16 +50,17 @@ export function checkHealth({ db, now, cacheMs, quota }: HealthInputs): HealthRe
       content = "degraded";
       warnings.push("content refresh is behind: a followed topic hasn't been refreshed recently");
     }
+    const q = quota?.();
+    if (q && q.remaining < q.costPerSearch) {
+      quotaStatus = "degraded";
+      warnings.push("YouTube quota exhausted for today: serving cached content");
+    }
   } catch {
     database = "error";
     content = "error";
+    quotaStatus = "error";
+    warnings.length = 0;
     warnings.push("database unavailable");
-  }
-
-  let quotaStatus: CheckStatus = "ok";
-  if (quota && database === "ok" && quota.remaining < quota.costPerSearch) {
-    quotaStatus = "degraded";
-    warnings.push("YouTube quota exhausted for today: serving cached content");
   }
   return {
     ok: database === "ok",

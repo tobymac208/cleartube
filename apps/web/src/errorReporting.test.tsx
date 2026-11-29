@@ -50,6 +50,13 @@ describe("error reporting", () => {
     expect(mocked.reportError).toHaveBeenCalledTimes(5);
   });
 
+  it("copes with thrown values that can't be turned into strings", () => {
+    expect(() => reportError("unhandledrejection", Object.create(null))).not.toThrow();
+    expect(mocked.reportError).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "unhandledrejection", message: "(unreadable error value)" }),
+    );
+  });
+
   it("never throws if reporting fails", () => {
     mocked.reportError.mockRejectedValue(new Error("offline"));
     expect(() => reportError("error", "not even an Error")).not.toThrow();

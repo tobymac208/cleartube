@@ -54,6 +54,10 @@ export function AgreePage() {
           <button type="button" className="link-button" onClick={() => void logout()}>
             Sign out instead
           </button>
+          <p className="muted small">
+            Don&apos;t want to agree? You can <Link to="/settings">delete your account</Link>{" "}
+            instead.
+          </p>
         </form>
       </main>
       <LegalFooter />

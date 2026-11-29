@@ -11,20 +11,26 @@ const seen = new Set<string>();
  * path is included: query strings can hold one-time tokens from emailed links.
  */
 export function reportError(kind: ClientErrorInput["kind"], error: unknown): void {
-  const err = error instanceof Error ? error : new Error(String(error));
-  const key = `${kind}|${err.name}|${err.message}`;
+  // Reporting must never cause more errors: anything can be thrown or rejected,
+  // including values that throw when converted to a string.
+  let payload: ClientErrorInput;
+  try {
+    const err = error instanceof Error ? error : new Error(String(error));
+    payload = {
+      kind,
+      name: String(err.name).slice(0, 100),
+      message: String(err.message).slice(0, 1000) || "(no message)",
+      stack: typeof err.stack === "string" ? err.stack.slice(0, 8000) : undefined,
+      path: window.location.pathname.slice(0, 300),
+    };
+  } catch {
+    payload = { kind, name: "Error", message: "(unreadable error value)" };
+  }
+  const key = `${kind}|${payload.name}|${payload.message}`;
   if (sent >= MAX_REPORTS || seen.has(key)) return;
   sent++;
   seen.add(key);
-  void api
-    .reportError({
-      kind,
-      name: err.name.slice(0, 100),
-      message: err.message.slice(0, 1000) || "(no message)",
-      stack: err.stack?.slice(0, 8000),
-      path: window.location.pathname.slice(0, 300),
-    })
-    .catch(() => {}); // Reporting must never cause more errors.
+  api.reportError(payload).catch(() => {});
 }
 
 /** Report uncaught errors and unhandled promise rejections. */

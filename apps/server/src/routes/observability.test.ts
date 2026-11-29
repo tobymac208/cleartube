@@ -37,6 +37,19 @@ describe("health", () => {
     });
   });
 
+  it("returns 503 (not 500) when the database fails while reading the quota", async () => {
+    const provider = Object.assign(new FakeProvider(), { costPerSearch: 101 });
+    const t = makeTestApp({ provider });
+    t.db.close();
+    const res = await t.app.request("/api/health");
+    expect(res.status).toBe(503);
+    expect(await res.json()).toMatchObject({
+      ok: false,
+      checks: { database: "error", quota: "error" },
+      warnings: ["database unavailable"],
+    });
+  });
+
   it("warns, but stays up, when a followed topic's content is stale", async () => {
     const t = makeTestApp();
     await t.signUp("ada@example.com", ["coding"]);

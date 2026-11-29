@@ -94,8 +94,14 @@ export function parseDsn(dsn: string): Dsn {
   const url = new URL(dsn);
   const parts = url.pathname.split("/").filter(Boolean);
   const project = parts.pop();
-  if (!url.username || !project || !/^https?:$/.test(url.protocol)) {
+  if (!url.username || !project) {
     throw new Error("ERROR_TRACKING_DSN must look like https://<key>@<host>/<project>");
+  }
+  // The key and error reports must not cross the network in the clear; plain
+  // HTTP is only for a tracker on this machine (local development).
+  const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+  if (url.protocol !== "https:" && !(url.protocol === "http:" && loopback)) {
+    throw new Error("ERROR_TRACKING_DSN must use https:// (http:// only for localhost)");
   }
   const prefix = parts.length ? `/${parts.join("/")}` : "";
   return {

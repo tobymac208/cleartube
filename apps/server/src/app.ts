@@ -180,7 +180,7 @@ export function buildApp(deps: AppDeps) {
       db: deps.db,
       now,
       cacheMs: deps.config.contentCacheHours * 60 * 60 * 1000,
-      quota: cost ? { remaining: quota.remaining(), costPerSearch: cost } : undefined,
+      quota: cost ? () => ({ remaining: quota.remaining(), costPerSearch: cost }) : undefined,
     });
     return c.json(
       {

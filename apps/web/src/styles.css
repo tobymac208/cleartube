@@ -720,6 +720,7 @@ label.checkbox {
   font-size: 0.9rem;
 }
 label.checkbox input {
+  width: auto;
   margin-top: 0.2rem;
   flex: none;
 }
