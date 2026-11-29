@@ -1,6 +1,8 @@
 name: CD
 
-# Runs only after CI has passed on main, so nothing unverified is ever published.
+# Deploys only code that is on main: runs after CI passes on a push to main, and
+# the "production" environment (which holds FLY_API_TOKEN) is restricted to the
+# main branch in the repository settings, so other branches can't read the token.
 on:
   workflow_run:
     workflows: [CI]
@@ -14,7 +16,11 @@ concurrency:
 jobs:
   publish:
     name: Publish image to GHCR
-    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -47,33 +53,41 @@ jobs:
           cache-to: type=gha,mode=max
 
   deploy:
-    name: Deploy
+    name: Deploy to Fly.io
     needs: publish
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     environment:
       name: production
-      url: ${{ vars.PRODUCTION_URL }}
+      url: https://cleartube.fly.dev
+    concurrency:
+      group: fly-deploy
+      cancel-in-progress: false
     steps:
-      # Works with any host that redeploys from a webhook (Render, Railway, Coolify,
-      # Fly via a small relay, ...). Set the DEPLOY_HOOK_URL secret on the
-      # "production" environment to enable it.
-      - name: Trigger deploy hook
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - name: Check the Fly token is configured
+        id: token
         env:
-          DEPLOY_HOOK_URL: ${{ secrets.DEPLOY_HOOK_URL }}
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
         run: |
-          if [ -z "$DEPLOY_HOOK_URL" ]; then
-            echo "::notice::DEPLOY_HOOK_URL is not set; image published but not deployed."
-            exit 0
+          if [ -z "$FLY_API_TOKEN" ]; then
+            echo "::notice::FLY_API_TOKEN is not set on the production environment; skipping deploy."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
           fi
-          curl -fsS -X POST "$DEPLOY_HOOK_URL"
-      - name: Verify the deployment is healthy
-        if: vars.PRODUCTION_URL != ''
+      - uses: superfly/flyctl-actions/setup-flyctl@1.5
+        if: steps.token.outputs.skip != 'true'
+      # Builds the Dockerfile on Fly's remote builder and replaces the machine.
+      - run: flyctl deploy --remote-only --wait-timeout 300
+        if: steps.token.outputs.skip != 'true'
         env:
-          PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+      - name: Verify the deployment is healthy
+        if: steps.token.outputs.skip != 'true'
         run: |
           for i in $(seq 1 30); do
-            if curl -sf "$PRODUCTION_URL/api/health"; then echo; exit 0; fi
+            if curl -sf https://cleartube.fly.dev/api/health; then echo; exit 0; fi
             sleep 10
           done
           echo "::error::Deployment did not become healthy"
