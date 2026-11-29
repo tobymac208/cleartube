@@ -9,7 +9,7 @@ import {
   type TodaySummary,
   type TopicId,
 } from "@cleartube/shared";
-import type { Catalog } from "../content/catalog";
+import { CHANNEL_KEY_SQL, type Catalog } from "../content/catalog";
 import { transaction, type Db } from "../db";
 import {
   blockedWordsOf,
@@ -19,6 +19,14 @@ import {
   quietHoursOf,
 } from "../users";
 import { rankFeed } from "./ranker";
+import {
+  isChannelDropped,
+  normaliseTag,
+  personalisePools,
+  toPublicVideo,
+  type Signals,
+  type Votes,
+} from "./scoring";
 
 /** How many reels to hand the client at a time. Small on purpose: no infinite prefetch. */
 export const BATCH_SIZE = 5;
@@ -91,7 +99,13 @@ export class FeedService {
     if (topicIds.length === 0) return { ...status, items: [], exhausted: true, quiet };
 
     const blocked = blockedWordsOf(row);
-    let pools = this.catalog.unseenCandidates(userId, topicIds, blocked);
+    // Dropped channels are left out while reading candidates, so they can't
+    // crowd out the rest or hide that a topic has run out.
+    const signals = this.signals(userId, topicIds);
+    const dropped = new Set(
+      [...signals.channelVotes].filter(([, v]) => isChannelDropped(v)).map(([k]) => k),
+    );
+    let pools = this.catalog.unseenCandidates(userId, topicIds, blocked, dropped);
     const starved = new Set(topicIds.filter((t) => (pools.get(t)?.length ?? 0) === 0));
     if ([...pools.values()].some((p) => p.length > 0)) {
       // There's something to show: refresh in the background rather than make the
@@ -100,7 +114,7 @@ export class FeedService {
     } else {
       // Nothing cached yet for any of their topics (e.g. a brand-new interest).
       await this.catalog.ensureFresh(topicIds, starved);
-      pools = this.catalog.unseenCandidates(userId, topicIds, blocked);
+      pools = this.catalog.unseenCandidates(userId, topicIds, blocked, dropped);
     }
     // Refreshing can take a while; quiet hours may have started meanwhile.
     if (inQuietHours(this.now(), row.timezone, quietHoursOf(row))) {
@@ -116,13 +130,61 @@ export class FeedService {
       .reverse();
 
     const items = rankFeed(
-      pools,
+      personalisePools(pools, signals),
       new Map(topics.map((t) => [t.topicId, t.weight])),
       Math.min(BATCH_SIZE, status.remaining),
       this.rng,
       recent,
-    );
+    ).map(toPublicVideo);
     return { ...status, items, exhausted: items.length === 0, quiet };
+  }
+
+  /** What feedback tells the ranker: see `scoring.ts`. */
+  signals(userId: number, topicIds: readonly TopicId[]): Signals {
+    const votesByChannel = (rows: unknown[]) =>
+      new Map<string, Votes>(
+        (rows as { channel: string; up: number; down: number }[]).map((r) => [
+          r.channel,
+          { up: r.up, down: r.down },
+        ]),
+      );
+    const channelVotesSql = (where: string) =>
+      `SELECT ${CHANNEL_KEY_SQL} AS channel,
+              SUM(f.value = 1) AS up, SUM(f.value = -1) AS down
+       FROM feedback f JOIN videos v ON v.id = f.video_id
+       WHERE ${where} GROUP BY channel`;
+
+    const channelVotes = votesByChannel(
+      this.db.prepare(channelVotesSql("f.user_id = ?")).all(userId),
+    );
+    // Only channels that could be shown are worth scoring.
+    const placeholders = topicIds.map(() => "?").join(",") || "NULL";
+    const channelQuality = votesByChannel(
+      this.db
+        .prepare(
+          channelVotesSql(
+            `${CHANNEL_KEY_SQL} IN (SELECT DISTINCT ${CHANNEL_KEY_SQL} FROM videos v
+               WHERE v.topic_id IN (${placeholders}))`,
+          ),
+        )
+        .all(...topicIds),
+    );
+
+    const likedTags = new Map<TopicId, Map<string, number>>();
+    const liked = this.db
+      .prepare(
+        `SELECT v.topic_id AS topicId, v.tags FROM feedback f JOIN videos v ON v.id = f.video_id
+         WHERE f.user_id = ? AND f.value = 1`,
+      )
+      .all(userId) as { topicId: TopicId; tags: string }[];
+    for (const { topicId, tags } of liked) {
+      const counts = likedTags.get(topicId) ?? new Map<string, number>();
+      for (const tag of new Set((JSON.parse(tags) as string[]).map(normaliseTag))) {
+        counts.set(tag, (counts.get(tag) ?? 0) + 1);
+      }
+      likedTags.set(topicId, counts);
+    }
+    return { channelVotes, likedTags, channelQuality };
   }
 
   /**

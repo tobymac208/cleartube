@@ -22,6 +22,12 @@ export function WhySeeing({ topicLabel }: { topicLabel: string }) {
         little more often, and the ones you mark &ldquo;not for me&rdquo; a little less.
       </p>
       <p className="small">
+        Within a topic, reels from channels you found worth it and on the same sub-topics come
+        first, as do well-liked, educational reels. A channel stops appearing once you&apos;ve
+        marked it &ldquo;not for me&rdquo; at least twice and more often than &ldquo;worth
+        it&rdquo;.
+      </p>
+      <p className="small">
         It also passed ClearTube&apos;s filter: no politics, distressing news, outrage, clickbait or
         low-effort signals, and none of your own blocked words.{" "}
         <Link to="/filter">How the filter works</Link>

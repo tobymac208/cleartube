@@ -16,6 +16,8 @@ const ANGLES = [
   "a tiny project to try today",
 ];
 
+const CHANNELS = ["Lab", "Academy", "Workshop", "Notes"];
+
 /**
  * Offline content used when no YouTube API key is configured, so the app is fully
  * usable in development and tests. Videos are flagged `demo` and the UI renders a
@@ -32,7 +34,8 @@ export class DemoProvider implements VideoProvider {
       description: `Demo content for ${topic.label}.`,
       tags: [topic.id],
       categoryId: "27",
-      channelTitle: `${topic.label} Lab`,
+      // Several channels per topic, so channel feedback can be tried out offline.
+      channelTitle: `${topic.label} ${CHANNELS[i % CHANNELS.length]!}`,
       thumbnailUrl: "",
       durationSeconds: 30 + ((i * 7) % 30),
       publishedAt: null,

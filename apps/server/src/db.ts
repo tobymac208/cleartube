@@ -164,6 +164,13 @@ const MIGRATIONS: string[] = [
     notified_at INTEGER
   );
   `,
+  // 7: personalisation signals (Phase 6)
+  `
+  ALTER TABLE videos ADD COLUMN channel_id TEXT;
+  ALTER TABLE videos ADD COLUMN view_count INTEGER;
+  ALTER TABLE videos ADD COLUMN like_count INTEGER;
+  CREATE INDEX feedback_video ON feedback(video_id);
+  `,
 ];
 
 export type Db = DatabaseSync;

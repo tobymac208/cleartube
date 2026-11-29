@@ -59,7 +59,12 @@ what the API would.
    Politics category and political, distressing, outrage and clickbait content.
    It runs again when content is served, so rule changes apply immediately.
 4. **Rank:** topics are interleaved by interest weight, with at most two reels
-   in a row from the same topic. 👍/👎 feedback adjusts the weights.
+   in a row from the same topic. 👍/👎 feedback adjusts the weights. Within a
+   topic, reels are ordered by [`scoreCandidate`](apps/server/src/feed/scoring.ts):
+   channels the person found worth it, tags shared with their 👍 reels, a shared
+   channel score from everyone's votes, the like-to-view ratio and educational
+   categories. Channels with repeated 👎 are left out. Tags common to 👍 reels
+   also become extra search queries for the topic.
 5. **Limit:** the server counts each reel shown against the day's limit, which
    resets at local midnight. Raising the limit only takes effect the next day.
 

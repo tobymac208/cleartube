@@ -26,11 +26,14 @@ interface VideosResponse {
       tags?: string[];
       categoryId?: string;
       channelTitle?: string;
+      channelId?: string;
       publishedAt?: string;
       defaultAudioLanguage?: string;
       thumbnails?: Record<string, { url: string } | undefined>;
     };
     contentDetails?: { duration?: string };
+    /** Counts are strings; likeCount is absent when the owner hides it. */
+    statistics?: { viewCount?: string; likeCount?: string };
     status?: { embeddable?: boolean; privacyStatus?: string };
   }[];
 }
@@ -80,9 +83,10 @@ export class YouTubeProvider implements VideoProvider {
     const ids = (search.items ?? []).flatMap((i) => (i.id?.videoId ? [i.id.videoId] : []));
     if (ids.length === 0) return [];
 
-    // search.list doesn't return category, tags, full description or duration.
+    // search.list doesn't return category, tags, full description, duration or
+    // counts. videos.list costs 1 unit however many parts are requested.
     const details = await this.get<VideosResponse>("videos", {
-      part: "snippet,contentDetails,status",
+      part: "snippet,contentDetails,status,statistics",
       id: ids.join(","),
     });
 
@@ -105,12 +109,21 @@ export class YouTubeProvider implements VideoProvider {
           tags: s.tags ?? [],
           categoryId: s.categoryId,
           channelTitle: s.channelTitle ?? "",
+          channelId: s.channelId,
           thumbnailUrl: thumb ?? `https://i.ytimg.com/vi/${v.id}/hqdefault.jpg`,
           durationSeconds,
           publishedAt: s.publishedAt ?? null,
+          viewCount: count(v.statistics?.viewCount),
+          likeCount: count(v.statistics?.likeCount),
           demo: false,
         },
       ];
     });
   }
+}
+
+function count(value: string | undefined): number | null {
+  if (value === undefined) return null;
+  const n = Number(value);
+  return Number.isSafeInteger(n) && n >= 0 ? n : null;
 }

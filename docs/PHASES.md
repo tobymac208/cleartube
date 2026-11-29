@@ -11,7 +11,7 @@ criteria run in CI. Later phases build on earlier ones and never weaken them.
 | 3   | Interests & onboarding              | ✅ Done        |
 | 4   | Content pipeline & wellbeing filter | ✅ Done        |
 | 5   | Feed, player & daily limit          | ✅ Done        |
-| 6   | Personalisation from feedback       | 🟡 Basic       |
+| 6   | Personalisation from feedback       | ✅ Done        |
 | 7   | Account recovery & verification     | ✅ Done        |
 | 8   | Wellbeing & transparency features   | ✅ Done        |
 | 9   | Production hardening & scale        | 🟡 Partial     |
@@ -153,21 +153,39 @@ idempotent views, no repeats, and deferred limit increases; ranker tests for
 weighting and run-length; web tests for one-at-a-time display, no autoplay, the
 last-reel flow, and the done screen.
 
-## Phase 6: Personalisation from feedback 🟡
+## Phase 6: Personalisation from feedback ✅
 
-**Done:** 👍 "Worth it" / 👎 "Not for me" on each reel nudges that topic's weight
-(+0.15 / −0.2, clamped to 0.25–3, so an interest never disappears). Changing a
-vote replaces it rather than stacking.
+**Goal:** the feed gets better the more someone says what was worth it, without
+ever narrowing to nothing.
 
-**Next:**
+- **Topic weights:** 👍 "Worth it" / 👎 "Not for me" on each reel nudges that
+  topic's weight (+0.15 / −0.2, clamped to 0.25–3, so an interest never
+  disappears). Changing a vote replaces it rather than stacking.
+- **Within a topic**, candidates are ordered by a deterministic score
+  ([`feed/scoring.ts`](../apps/server/src/feed/scoring.ts)); equal scores keep
+  the catalog's newest-first order. Topic interleaving is unchanged.
+- **Channel signals:** +0.5 per net 👍 the person gave a channel (up to +1.5),
+  −0.5 per net 👎 (down to −1). Two or more 👎 that outnumber the 👍 quietly drop
+  the channel from their feed. Channels are keyed by YouTube channel id (by title
+  for older rows and demo content).
+- **Channel quality:** everyone's votes on a channel, shrunk towards zero with a
+  prior of 5 votes, worth up to ±0.75.
+- **Sub-topics:** tags shared with the person's 👍 reels in the same topic add up
+  to +1. Across everyone, tags on at least 3 👍 reels in a topic (at most 3 per
+  topic, generic and admin-blocked tags excluded) become extra search queries,
+  such as "jiu jitsu martial arts". Searches stay per topic, so quota use is
+  unchanged.
+- **Evergreen, educational content:** like-to-view ratio from the API (fetched
+  in the same `videos.list` call, so no extra quota) scores ±0.5 around a typical
+  3%, ignored under 1,000 views or when likes are hidden. Education, Science &
+  Technology and Howto categories get +0.25. Counts are refreshed when a video is
+  found again.
+- Ranking internals (tags, counts, channel ids) are never sent to the client.
 
-- Channel-level signals: boost channels people find worth it; quietly drop
-  channels they don't.
-- Sub-topic queries learned from 👍 videos' tags (for example "jiu jitsu"
-  rather than all of martial arts).
-- Prefer evergreen, educational content: channel quality scores, and
-  like-to-view ratios from the API.
-- Exit criteria: deterministic ranking tests for each new signal.
+**Exit criteria:** deterministic ranking tests for each signal
+(`apps/server/src/feed/scoring.test.ts`), learned queries and stored counts
+(`apps/server/src/content/catalog.test.ts`), and end-to-end channel drop/boost
+through the API (`apps/server/src/routes/feed.test.ts`, "personalisation").
 
 ## Phase 7: Account recovery & verification ✅
 
