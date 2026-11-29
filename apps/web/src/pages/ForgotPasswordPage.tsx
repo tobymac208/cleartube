@@ -2,6 +2,8 @@ import { forgotPasswordSchema } from "@cleartube/shared";
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import { api } from "../api";
+import { Honeypot } from "../components/BotDefences";
+import { useBotCheck } from "../components/useBotCheck";
 import { Field } from "../components/Field";
 import { Logo } from "../components/Layout";
 
@@ -9,22 +11,32 @@ export function ForgotPasswordPage() {
   const [sentMessage, setSentMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
+  const bot = useBotCheck("forgot");
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const parsed = forgotPasswordSchema.safeParse({
-      email: String(new FormData(e.currentTarget).get("email")),
-    });
+    const form = new FormData(e.currentTarget);
+    const parsed = forgotPasswordSchema.safeParse({ email: String(form.get("email")) });
     if (!parsed.success) {
       setError("Enter a valid email address");
+      return;
+    }
+    if (bot.required && !bot.token) {
+      setError("Please complete the security check");
       return;
     }
     setBusy(true);
     setError(undefined);
     try {
-      setSentMessage((await api.forgotPassword(parsed.data.email)).message);
+      const res = await api.forgotPassword({
+        email: parsed.data.email,
+        captchaToken: bot.token ?? undefined,
+        website: String(form.get("website") ?? "") || undefined,
+      });
+      setSentMessage(res.message);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong");
+      bot.reset();
     } finally {
       setBusy(false);
     }
@@ -49,6 +61,8 @@ export function ForgotPasswordPage() {
               password.
             </p>
             <Field name="email" label="Email" type="email" autoComplete="email" error={error} />
+            <Honeypot />
+            {bot.widget}
             <button type="submit" className="primary" disabled={busy}>
               {busy ? "Sending…" : "Send reset link"}
             </button>

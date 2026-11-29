@@ -56,10 +56,21 @@ export function requireAuth(db: Db, now: () => Date): MiddlewareHandler<AppEnv> 
   };
 }
 
-function clientIp(c: Context, trustProxy: boolean): string {
-  if (trustProxy) {
-    const forwarded = c.req.header("x-forwarded-for")?.split(",")[0]?.trim();
-    if (forwarded) return forwarded;
+/**
+ * The client's IP address. Behind a reverse proxy (most hosts), the socket
+ * address is the proxy's, and the real client is in X-Forwarded-For. That header
+ * is client-controlled except for the entries your own proxies append, so only
+ * the entry `trustProxyHops` from the right is trusted. With 0 hops (the
+ * default), the header is ignored entirely.
+ */
+export function clientIp(c: Context, trustProxyHops: number): string {
+  if (trustProxyHops > 0) {
+    const chain = (c.req.header("x-forwarded-for") ?? "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const ip = chain[chain.length - trustProxyHops];
+    if (ip) return ip;
   }
   try {
     return getConnInfo(c).remote.address ?? "unknown";
@@ -71,30 +82,40 @@ function clientIp(c: Context, trustProxy: boolean): string {
 export interface RateLimitOptions {
   max: number;
   windowMs: number;
-  trustProxy?: boolean;
-  now?: () => number;
 }
 
-/** Fixed-window in-memory limiter. Fine for a single instance; swap for Redis when scaling out. */
-export function rateLimit(name: string, opts: RateLimitOptions): MiddlewareHandler {
-  const hits = new Map<string, { count: number; resetAt: number }>();
-  const now = opts.now ?? Date.now;
+/**
+ * Fixed-window rate limiting per client IP, stored in the database so limits
+ * survive restarts and are shared by every process using the same database.
+ */
+export function rateLimit(
+  db: Db,
+  name: string,
+  opts: RateLimitOptions & { trustProxyHops: number; now: () => number },
+): MiddlewareHandler {
+  const hit = db.prepare(
+    `INSERT INTO rate_limits (key, window_start, count) VALUES (?1, ?2, 1)
+     ON CONFLICT(key) DO UPDATE SET
+       count = CASE WHEN window_start + ?3 <= ?2 THEN 1 ELSE count + 1 END,
+       window_start = CASE WHEN window_start + ?3 <= ?2 THEN ?2 ELSE window_start END
+     RETURNING count, window_start`,
+  );
   return async (c, next) => {
-    const t = now();
-    const key = `${name}:${clientIp(c, opts.trustProxy ?? false)}`;
-    let entry = hits.get(key);
-    if (!entry || entry.resetAt <= t) {
-      entry = { count: 0, resetAt: t + opts.windowMs };
-      hits.set(key, entry);
-      if (hits.size > 10_000) {
-        for (const [k, v] of hits) if (v.resetAt <= t) hits.delete(k);
-      }
-    }
-    entry.count++;
-    if (entry.count > opts.max) {
-      c.header("Retry-After", String(Math.ceil((entry.resetAt - t) / 1000)));
+    const t = opts.now();
+    const key = `${name}:${clientIp(c, opts.trustProxyHops)}`;
+    const { count, window_start } = hit.get(key, t, opts.windowMs) as {
+      count: number;
+      window_start: number;
+    };
+    if (count > opts.max) {
+      c.header("Retry-After", String(Math.ceil((window_start + opts.windowMs - t) / 1000)));
       return jsonError(c, 429, "Too many attempts. Please wait and try again.");
     }
     await next();
   };
+}
+
+export function deleteExpiredRateLimits(db: Db, now: number): void {
+  // Windows are at most a day long.
+  db.prepare("DELETE FROM rate_limits WHERE window_start < ?").run(now - 24 * 60 * 60 * 1000);
 }

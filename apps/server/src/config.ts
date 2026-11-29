@@ -14,11 +14,22 @@ export interface Config {
   /** Verified accounts with these emails can use the admin pages. */
   adminEmails: string[];
   logLevel: string | undefined;
+  /** Check new passwords against Have I Been Pwned (k-anonymity). On unless "false". */
+  breachedPasswordCheck: boolean;
   /** SMTP connection URL, e.g. smtps://user:pass@smtp.example.com:465. Unset: emails go to the log. */
   smtpUrl: string | undefined;
   /** From address for outgoing email. */
   mailFrom: string;
   isProduction: boolean;
+  /**
+   * How many reverse proxies in front of the app append to X-Forwarded-For (e.g.
+   * 1 behind a single load balancer). 0 ignores the header, which is safe but
+   * makes every request look like it comes from the proxy.
+   */
+  trustProxyHops: number;
+  /** Cloudflare Turnstile keys; bot checks on sign-up are off when unset. */
+  turnstileSiteKey: string | undefined;
+  turnstileSecretKey: string | undefined;
   /** Directory of the built web app to serve, if any (production single-container mode). */
   webDistPath: string | undefined;
 }
@@ -39,9 +50,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       .map((e) => e.trim().toLowerCase())
       .filter(Boolean),
     logLevel: env.LOG_LEVEL,
+    breachedPasswordCheck: env.BREACHED_PASSWORD_CHECK !== "false",
     smtpUrl: env.SMTP_URL || undefined,
     mailFrom: env.MAIL_FROM ?? "ClearTube <no-reply@localhost>",
     isProduction,
+    trustProxyHops: Number(env.TRUST_PROXY_HOPS ?? 0),
+    turnstileSiteKey: env.TURNSTILE_SITE_KEY || undefined,
+    turnstileSecretKey: env.TURNSTILE_SECRET_KEY || undefined,
     webDistPath: env.WEB_DIST_PATH || undefined,
   };
 }

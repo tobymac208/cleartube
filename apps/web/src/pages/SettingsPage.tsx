@@ -5,6 +5,7 @@ import {
   type Passkey,
   changeEmailSchema,
   changePasswordSchema,
+  passwordContextProblem,
   DAILY_LIMIT_MAX,
   DAILY_LIMIT_MIN,
   type TopicId,
@@ -422,6 +423,7 @@ function EmailSection() {
 }
 
 function PasswordSection() {
+  const { user } = useAuth();
   const saver = useSaver();
   const [errors, setErrors] = useState<Record<string, string>>({});
 
@@ -436,6 +438,11 @@ function PasswordSection() {
     const parsed = changePasswordSchema.safeParse(input);
     if (!parsed.success) {
       setErrors(fieldErrors(parsed.error.issues));
+      return;
+    }
+    const contextual = passwordContextProblem(input.newPassword, user ?? {});
+    if (contextual) {
+      setErrors({ newPassword: contextual });
       return;
     }
     if (input.newPassword !== String(data.get("confirmPassword"))) {
@@ -464,7 +471,7 @@ function PasswordSection() {
         label="New password"
         type="password"
         autoComplete="new-password"
-        hint="At least 10 characters."
+        hint="At least 15 characters. A few random words work well, like “violet kettle orbit drum”."
         error={errors.newPassword}
       />
       <Field

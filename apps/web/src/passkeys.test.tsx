@@ -26,6 +26,7 @@ const mocked = vi.mocked(api, { deep: true });
 
 beforeEach(() => {
   vi.resetAllMocks();
+  mocked.config.mockResolvedValue({ turnstileSiteKey: null });
   browser.supported = true;
   mocked.passkeys.list.mockResolvedValue([]);
   mocked.feed.mockResolvedValue({

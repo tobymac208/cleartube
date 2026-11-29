@@ -16,6 +16,7 @@ const TOKEN = "t".repeat(43);
 
 beforeEach(() => {
   vi.resetAllMocks();
+  mocked.config.mockResolvedValue({ turnstileSiteKey: null });
   mocked.passkeys.list.mockResolvedValue([]);
   mocked.me.mockRejectedValue(new ApiError(401, "Not signed in"));
 });
@@ -30,7 +31,7 @@ describe("forgot password", () => {
     await user.click(await screen.findByRole("link", { name: /forgot your password/i }));
     await user.type(await screen.findByLabelText("Email"), "ada@example.com");
     await user.click(screen.getByRole("button", { name: "Send reset link" }));
-    expect(mocked.forgotPassword).toHaveBeenCalledWith("ada@example.com");
+    expect(mocked.forgotPassword).toHaveBeenCalledWith({ email: "ada@example.com" });
     expect(await screen.findByRole("status")).toHaveTextContent(/if an account exists/i);
   });
 });

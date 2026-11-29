@@ -148,6 +148,22 @@ const MIGRATIONS: string[] = [
     expires_at INTEGER NOT NULL
   );
   `,
+  // 6: brute-force and bot protection
+  `
+  CREATE TABLE rate_limits (
+    key TEXT PRIMARY KEY,
+    window_start INTEGER NOT NULL,
+    count INTEGER NOT NULL
+  );
+
+  CREATE TABLE login_failures (
+    email TEXT PRIMARY KEY,
+    failures INTEGER NOT NULL,
+    locked_until INTEGER NOT NULL DEFAULT 0,
+    last_failed_at INTEGER NOT NULL,
+    notified_at INTEGER
+  );
+  `,
 ];
 
 export type Db = DatabaseSync;

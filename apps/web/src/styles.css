@@ -666,3 +666,27 @@ label.radio input {
 main:focus {
   outline: none;
 }
+
+/* Bot defences */
+.hp {
+  position: absolute;
+  left: -10000px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+.bot-check {
+  min-height: 65px;
+}
+
+/* Bot defences */
+.hp {
+  position: absolute;
+  left: -10000px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+.bot-check {
+  min-height: 65px;
+}

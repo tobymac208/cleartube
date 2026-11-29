@@ -6,6 +6,8 @@ import { HTTPException } from "hono/http-exception";
 import { secureHeaders } from "hono/secure-headers";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { TOPICS } from "@cleartube/shared";
+import type { PwnedChecker } from "./auth/passwordPolicy";
+import type { BotCheck } from "./auth/turnstile";
 import type { Config } from "./config";
 import { Catalog } from "./content/catalog";
 import { QuotaTracker } from "./content/quota";
@@ -13,7 +15,8 @@ import type { VideoProvider } from "./content/types";
 import type { Db } from "./db";
 import type { Mailer, MailMessage } from "./mail/mailer";
 import { FeedService } from "./feed/service";
-import { jsonError, type AppEnv } from "./http";
+import { jsonError, rateLimit, type AppEnv, type RateLimitOptions } from "./http";
+import type { MiddlewareHandler } from "hono";
 import { silentLogger, type Logger } from "./logger";
 import { adminRoutes } from "./routes/admin";
 import { configureAdmins } from "./users";
@@ -34,6 +37,10 @@ export interface AppDeps {
   passwordParams?: { N: number; r: number; p: number };
   authRateLimit?: { max: number; windowMs: number };
   logger?: Logger;
+  /** Bot check for public forms (Cloudflare Turnstile); omitted to skip it. */
+  botCheck?: BotCheck;
+  /** Breached-password lookups (Have I Been Pwned); omitted to skip that check. */
+  pwned?: PwnedChecker;
   /** Shared with the YouTube provider so every request's cost is recorded. */
   quota?: QuotaTracker;
 }
@@ -50,6 +57,11 @@ export interface AppContext extends AppDeps {
    * timing can't reveal whether an address has an account.
    */
   sendMail(message: MailMessage): void;
+  /**
+   * A per-IP rate limiter. `authRateLimit` (tests) overrides the limits of
+   * every limiter, so tests can trigger them cheaply.
+   */
+  limiter(name: string, opts: RateLimitOptions): MiddlewareHandler;
   /** An absolute link into the web app. */
   appUrl(path: string, params?: Record<string, string>): string;
 }
@@ -83,6 +95,13 @@ export function buildApp(deps: AppDeps) {
         .send(message)
         .catch((err: unknown) => logger.error("email failed", { subject: message.subject, err }));
     },
+    limiter: (name, opts) =>
+      rateLimit(deps.db, name, {
+        ...opts,
+        ...deps.authRateLimit,
+        trustProxyHops: deps.config.trustProxyHops,
+        now: () => now().getTime(),
+      }),
     appUrl: (path, params = {}) => {
       const url = new URL(path, deps.config.appOrigin);
       for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
@@ -114,13 +133,31 @@ export function buildApp(deps: AppDeps) {
   app.use(
     "*",
     secureHeaders({
+      // HTTPS only, for two years, once deployed. (Pointless and confusing on http://localhost.)
+      strictTransportSecurity: deps.config.isProduction
+        ? "max-age=63072000; includeSubDomains"
+        : false,
+      crossOriginOpenerPolicy: "same-origin",
+      // Turn off powerful browser features the app never uses. (Autoplay and
+      // fullscreen stay available to the YouTube player.)
+      permissionsPolicy: {
+        camera: [],
+        microphone: [],
+        geolocation: [],
+        payment: [],
+        usb: [],
+        bluetooth: [],
+        serial: [],
+      },
       contentSecurityPolicy: {
         defaultSrc: ["'self'"],
-        scriptSrc: ["'self'"],
+        // Cloudflare Turnstile (bot check on sign-up) loads from challenges.cloudflare.com.
+        scriptSrc: ["'self'", "https://challenges.cloudflare.com"],
         styleSrc: ["'self'"],
         imgSrc: ["'self'", "data:", "https://i.ytimg.com"],
-        frameSrc: ["https://www.youtube-nocookie.com"],
+        frameSrc: ["https://www.youtube-nocookie.com", "https://challenges.cloudflare.com"],
         connectSrc: ["'self'"],
+        formAction: ["'self'"],
         objectSrc: ["'none'"],
         baseUri: ["'self'"],
         frameAncestors: ["'none'"],
@@ -132,6 +169,10 @@ export function buildApp(deps: AppDeps) {
 
   app.get("/api/health", (c) =>
     c.json({ ok: true, contentSource: deps.provider.name, time: now().toISOString() }),
+  );
+  // Public settings the web app needs at runtime (one build works everywhere).
+  app.get("/api/config", (c) =>
+    c.json({ turnstileSiteKey: deps.botCheck ? (deps.config.turnstileSiteKey ?? null) : null }),
   );
   app.get("/api/topics", (c) =>
     c.json({ topics: TOPICS.map(({ id, label, emoji }) => ({ id, label, emoji })) }),

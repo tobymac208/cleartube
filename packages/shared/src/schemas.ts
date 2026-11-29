@@ -12,11 +12,45 @@ import { TOPIC_IDS } from "./topics";
 
 export const emailSchema = z.string().trim().toLowerCase().max(254).pipe(z.email());
 
-/** NIST 800-63B style: length over composition rules. */
+/**
+ * NIST SP 800-63B rev 4 (single-factor passwords): at least 15 characters, no
+ * composition rules. Breached and context-specific passwords are rejected by
+ * the server's password policy, and `passwordContextProblem` below.
+ */
+export const PASSWORD_MIN_LENGTH = 15;
+export const PASSWORD_MAX_LENGTH = 200;
+
 export const passwordSchema = z
   .string()
-  .min(10, "Password must be at least 10 characters")
-  .max(200, "Password must be at most 200 characters");
+  .min(PASSWORD_MIN_LENGTH, `Password must be at least ${PASSWORD_MIN_LENGTH} characters`)
+  .max(PASSWORD_MAX_LENGTH, `Password must be at most ${PASSWORD_MAX_LENGTH} characters`);
+
+/** Words too tied to the account or the service to be part of its password. */
+function contextWords(ctx: { email?: string; displayName?: string }): string[] {
+  const local = (ctx.email ?? "").split("@")[0] ?? "";
+  return ["cleartube", local, ...local.split(/[._+-]+/), ...(ctx.displayName ?? "").split(/\s+/)]
+    .map((w) => w.toLowerCase())
+    .filter((w) => w.length >= 4);
+}
+
+/**
+ * Checks NIST asks for that don't need a server: the password mustn't contain
+ * the person's email name, display name or the service name, and mustn't be
+ * mostly one repeated character. Returns a message, or null if it's fine.
+ */
+export function passwordContextProblem(
+  password: string,
+  ctx: { email?: string; displayName?: string } = {},
+): string | null {
+  const lower = password.toLowerCase();
+  if (contextWords(ctx).some((w) => lower.includes(w))) {
+    return "Don't include your name, email or “ClearTube” in your password";
+  }
+  if (new Set(lower.replace(/\s/g, "")).size < 4) {
+    return "That password is too repetitive";
+  }
+  return null;
+}
 
 export const displayNameSchema = z.string().trim().min(1).max(50);
 
@@ -25,11 +59,18 @@ export const timeZoneSchema = z
   .max(64)
   .refine(isValidTimeZone, { message: "Unknown time zone" });
 
+/** Bot defences sent with public forms: a Turnstile token, and a honeypot field humans never fill. */
+const botFields = {
+  captchaToken: z.string().max(4096).optional(),
+  website: z.string().max(500).optional(),
+};
+
 export const registerSchema = z.object({
   email: emailSchema,
   password: passwordSchema,
   displayName: displayNameSchema,
   timezone: timeZoneSchema.optional(),
+  ...botFields,
 });
 export type RegisterInput = z.input<typeof registerSchema>;
 
@@ -86,7 +127,7 @@ export const deleteAccountSchema = z.object({ password: z.string().min(1).max(20
 /** One-time tokens from email links: 32 random bytes, base64url. */
 export const emailTokenSchema = z.string().min(20).max(100);
 
-export const forgotPasswordSchema = z.object({ email: emailSchema });
+export const forgotPasswordSchema = z.object({ email: emailSchema, ...botFields });
 export type ForgotPasswordInput = z.input<typeof forgotPasswordSchema>;
 
 export const resetPasswordSchema = z.object({

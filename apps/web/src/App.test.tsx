@@ -16,6 +16,7 @@ const signedOut = () => mocked.me.mockRejectedValue(new ApiError(401, "Not signe
 
 beforeEach(() => {
   vi.resetAllMocks();
+  mocked.config.mockResolvedValue({ turnstileSiteKey: null });
   mocked.passkeys.list.mockResolvedValue([]);
   mocked.recordView.mockResolvedValue({
     day: "2026-06-01",
@@ -105,8 +106,48 @@ describe("register", () => {
     await user.type(screen.getByLabelText("Email"), "ada@example.com");
     await user.type(screen.getByLabelText("Password"), "short");
     await user.click(screen.getByRole("button", { name: "Create account" }));
-    expect(await screen.findByText(/at least 10 characters$/)).toBeInTheDocument();
+    expect(await screen.findByText(/at least 15 characters$/)).toBeInTheDocument();
     expect(mocked.register).not.toHaveBeenCalled();
+  });
+
+  it("requires the confirmation to match and checks for the person's own name", async () => {
+    signedOut();
+    renderApp("/register");
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText("Name"), "Ada Lovelace");
+    await user.type(screen.getByLabelText("Email"), "ada@example.com");
+    await user.type(screen.getByLabelText("Password"), "lovelace forever and ever");
+    await user.type(screen.getByLabelText("Confirm password"), "something different here");
+    await user.click(screen.getByRole("button", { name: "Create account" }));
+    expect(await screen.findByText(/don't include your name/i)).toBeInTheDocument();
+    expect(screen.getByText("Passwords don't match")).toBeInTheDocument();
+    expect(mocked.register).not.toHaveBeenCalled();
+  });
+
+  it("shows the server's breached-password message on the password field", async () => {
+    signedOut();
+    mocked.register.mockRejectedValue(
+      new ApiError(400, "That password has appeared in a data breach", {
+        details: [{ path: "password", message: "That password has appeared in a data breach" }],
+      }),
+    );
+    renderApp("/register");
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText("Name"), "Ada");
+    await user.type(screen.getByLabelText("Email"), "ada@example.com");
+    await user.type(screen.getByLabelText("Password"), "violet kettle orbit drum");
+    await user.type(screen.getByLabelText("Confirm password"), "violet kettle orbit drum");
+    await user.click(screen.getByRole("button", { name: "Create account" }));
+    // The confirmation stays in the browser; only the password is sent.
+    expect(mocked.register).toHaveBeenCalledWith({
+      displayName: "Ada",
+      email: "ada@example.com",
+      password: "violet kettle orbit drum",
+      timezone: expect.any(String),
+    });
+    const field = screen.getByLabelText("Password");
+    expect(await screen.findByText(/data breach/)).toHaveAttribute("id", "password-error");
+    expect(field).toHaveAttribute("aria-invalid", "true");
   });
 });
 

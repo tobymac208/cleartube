@@ -1,7 +1,10 @@
-import { registerSchema } from "@cleartube/shared";
+import { passwordContextProblem, registerSchema } from "@cleartube/shared";
+import { ApiError } from "../api";
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 import { useAuth } from "../auth";
+import { Honeypot } from "../components/BotDefences";
+import { useBotCheck } from "../components/useBotCheck";
 import { Field } from "../components/Field";
 import { Logo } from "../components/Layout";
 
@@ -10,6 +13,7 @@ export function RegisterPage() {
   const navigate = useNavigate();
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
+  const bot = useBotCheck("register");
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -21,19 +25,40 @@ export function RegisterPage() {
     };
     // Validate with the same schema the server uses, for instant feedback.
     const parsed = registerSchema.safeParse(input);
+    const next: Record<string, string> = {};
     if (!parsed.success) {
-      const next: Record<string, string> = {};
       for (const issue of parsed.error.issues) next[String(issue.path[0])] ??= issue.message;
+    }
+    if (!next.password) {
+      const contextual = passwordContextProblem(input.password, input);
+      if (contextual) next.password = contextual;
+    }
+    if (input.password !== String(form.get("confirmPassword"))) {
+      next.confirmPassword = "Passwords don't match";
+    }
+    if (bot.required && !bot.token) next.form = "Please complete the security check";
+    if (Object.keys(next).length > 0) {
       setErrors(next);
       return;
     }
     setBusy(true);
     setErrors({});
     try {
-      await register(input);
+      await register({
+        ...input,
+        captchaToken: bot.token ?? undefined,
+        website: String(form.get("website") ?? "") || undefined,
+      });
       navigate("/onboarding", { replace: true });
     } catch (err) {
-      setErrors({ form: err instanceof Error ? err.message : "Sign up failed" });
+      // The server's password policy (e.g. a breached password) reports against the field.
+      const field =
+        err instanceof ApiError && Array.isArray(err.body.details)
+          ? (err.body.details as { path: string }[])[0]?.path
+          : undefined;
+      const message = err instanceof Error ? err.message : "Sign up failed";
+      setErrors(field === "password" ? { password: message } : { form: message });
+      bot.reset(); // a token can only be used once
       setBusy(false);
     }
   }
@@ -53,9 +78,18 @@ export function RegisterPage() {
           label="Password"
           type="password"
           autoComplete="new-password"
-          hint="At least 10 characters. A short phrase works well."
+          hint="At least 15 characters. A few random words work well, like “violet kettle orbit drum”."
           error={errors.password}
         />
+        <Field
+          name="confirmPassword"
+          label="Confirm password"
+          type="password"
+          autoComplete="new-password"
+          error={errors.confirmPassword}
+        />
+        <Honeypot />
+        {bot.widget}
         {errors.form && (
           <p role="alert" className="error">
             {errors.form}

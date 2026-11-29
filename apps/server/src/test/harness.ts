@@ -17,9 +17,13 @@ export const testConfig: Config = {
   refreshIntervalMinutes: 0,
   adminEmails: ["admin@example.com"],
   logLevel: undefined,
+  breachedPasswordCheck: false,
   smtpUrl: undefined,
   mailFrom: "ClearTube <test@example.com>",
   isProduction: false,
+  trustProxyHops: 0,
+  turnstileSiteKey: undefined,
+  turnstileSecretKey: undefined,
   webDistPath: undefined,
 };
 

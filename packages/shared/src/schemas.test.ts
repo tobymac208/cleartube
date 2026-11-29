@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { interestsSchema, registerSchema, settingsSchema } from "./schemas";
+import { interestsSchema, passwordContextProblem, registerSchema, settingsSchema } from "./schemas";
 
 describe("registerSchema", () => {
-  it("normalises email and requires a 10+ char password", () => {
+  it("normalises email and requires a 15+ char password", () => {
     const ok = registerSchema.parse({
       email: "  Ada@Example.com ",
-      password: "correct horse",
+      password: "correct horse kite",
       displayName: " Ada ",
     });
     expect(ok.email).toBe("ada@example.com");
@@ -32,5 +32,23 @@ describe("settingsSchema", () => {
     expect(settingsSchema.safeParse({ dailyLimit: 75 }).success).toBe(true);
     expect(settingsSchema.safeParse({ dailyLimit: 49 }).success).toBe(false);
     expect(settingsSchema.safeParse({ dailyLimit: 101 }).success).toBe(false);
+  });
+});
+
+describe("passwordContextProblem", () => {
+  const ctx = { email: "grace.hopper@example.com", displayName: "Grace Hopper" };
+  it("flags email and name parts, the service name, and repetition", () => {
+    expect(passwordContextProblem("hopper loves cobol code", ctx)).toMatch(/name, email/);
+    expect(passwordContextProblem("my cleartube password!", ctx)).toMatch(/ClearTube/);
+    expect(passwordContextProblem("zzzzzzzzzzzzzzzzzz", ctx)).toMatch(/repetitive/);
+  });
+  it("ignores short name fragments so ordinary words aren't blocked", () => {
+    // "ada" (3 letters) shouldn't block "canada".
+    expect(
+      passwordContextProblem("canada geese migrate south", {
+        email: "ada@x.io",
+        displayName: "Ada",
+      }),
+    ).toBeNull();
   });
 });
