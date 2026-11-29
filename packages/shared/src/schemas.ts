@@ -195,3 +195,21 @@ export const passkeyFinishSchema = z.object({
   challengeId: emailTokenSchema,
   response: webauthnResponseSchema,
 });
+
+/**
+ * An error from the web app, forwarded to the error tracker. Only the page path
+ * is sent (never the query string: emailed links carry one-time tokens there).
+ */
+export const clientErrorSchema = z.object({
+  kind: z.enum(["error", "unhandledrejection", "render"]),
+  name: z.string().max(100).optional(),
+  message: z.string().max(1000),
+  stack: z.string().max(8000).optional(),
+  path: z
+    .string()
+    .max(300)
+    .regex(/^\/[^?#]*$/, "Path only, without query string")
+    .optional(),
+  release: z.string().max(100).optional(),
+});
+export type ClientErrorInput = z.input<typeof clientErrorSchema>;

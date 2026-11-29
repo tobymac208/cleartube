@@ -5,7 +5,7 @@ import { csrf } from "hono/csrf";
 import { HTTPException } from "hono/http-exception";
 import { secureHeaders } from "hono/secure-headers";
 import { serveStatic } from "@hono/node-server/serve-static";
-import { TOPICS } from "@cleartube/shared";
+import { clientErrorSchema, TOPICS } from "@cleartube/shared";
 import type { PwnedChecker } from "./auth/passwordPolicy";
 import type { BotCheck } from "./auth/turnstile";
 import type { Config } from "./config";
@@ -15,7 +15,9 @@ import type { VideoProvider } from "./content/types";
 import type { Db } from "./db";
 import type { Mailer, MailMessage } from "./mail/mailer";
 import { FeedService } from "./feed/service";
-import { jsonError, rateLimit, type AppEnv, type RateLimitOptions } from "./http";
+import { noopReporter, type ErrorReporter } from "./errors";
+import { checkHealth } from "./health";
+import { jsonError, parseBody, rateLimit, type AppEnv, type RateLimitOptions } from "./http";
 import type { MiddlewareHandler } from "hono";
 import { silentLogger, type Logger } from "./logger";
 import { adminRoutes } from "./routes/admin";
@@ -43,6 +45,8 @@ export interface AppDeps {
   pwned?: PwnedChecker;
   /** Shared with the YouTube provider so every request's cost is recorded. */
   quota?: QuotaTracker;
+  /** Error tracker that browser errors are forwarded to (server errors arrive via the logger). */
+  reporter?: ErrorReporter;
 }
 
 /** Dependencies after defaults are filled in; what route modules receive. */
@@ -168,17 +172,51 @@ export function buildApp(deps: AppDeps) {
   app.use("/api/*", csrf({ origin: deps.config.appOrigin }));
   app.use("/api/*", bodyLimit({ maxSize: 16 * 1024 }));
 
-  app.get("/api/health", (c) =>
-    c.json({
-      ok: true,
-      release: deps.config.release,
-      contentSource: deps.provider.name,
-      time: now().toISOString(),
-    }),
-  );
+  // For the container healthcheck, CD and uptime monitors: 503 when the
+  // database is unusable; stale content or quota problems show as warnings.
+  app.get("/api/health", (c) => {
+    const cost = deps.provider.costPerSearch;
+    const health = checkHealth({
+      db: deps.db,
+      now,
+      cacheMs: deps.config.contentCacheHours * 60 * 60 * 1000,
+      quota: cost ? { remaining: quota.remaining(), costPerSearch: cost } : undefined,
+    });
+    return c.json(
+      {
+        ...health,
+        release: deps.config.release,
+        contentSource: deps.provider.name,
+        time: now().toISOString(),
+      },
+      health.ok ? 200 : 503,
+    );
+  });
+
+  // Errors from the web app, forwarded to the error tracker. Open to signed-out
+  // visitors (sign-in pages can break too), so it's rate limited per IP.
+  const clientErrorLimiter = ctx.limiter("client-errors", { max: 20, windowMs: 10 * 60 * 1000 });
+  app.post("/api/client-errors", clientErrorLimiter, async (c) => {
+    const body = await parseBody(c, clientErrorSchema);
+    if (!body.ok) return body.response;
+    const { kind, name, message, stack, path, release } = body.data;
+    const error = Object.assign(new Error(message), { name: name || "Error", stack });
+    logger.warn("client error", { requestId: c.get("requestId"), kind, name, path });
+    (deps.reporter ?? noopReporter).capture({
+      message: `browser ${kind}`,
+      error,
+      source: "web",
+      tags: { kind, ...(release ? { webRelease: release } : {}) },
+      extra: { path },
+    });
+    return c.body(null, 204);
+  });
   // Public settings the web app needs at runtime (one build works everywhere).
   app.get("/api/config", (c) =>
-    c.json({ turnstileSiteKey: deps.botCheck ? (deps.config.turnstileSiteKey ?? null) : null }),
+    c.json({
+      turnstileSiteKey: deps.botCheck ? (deps.config.turnstileSiteKey ?? null) : null,
+      contactEmail: deps.config.contactEmail ?? null,
+    }),
   );
   app.get("/api/topics", (c) =>
     c.json({ topics: TOPICS.map(({ id, label, emoji }) => ({ id, label, emoji })) }),

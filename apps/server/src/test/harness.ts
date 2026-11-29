@@ -27,6 +27,8 @@ export const testConfig: Config = {
   turnstileSiteKey: undefined,
   turnstileSecretKey: undefined,
   webDistPath: undefined,
+  errorTrackingDsn: undefined,
+  contactEmail: undefined,
 };
 
 export function rawVideo(id: string, overrides: Partial<RawVideo> = {}): RawVideo {

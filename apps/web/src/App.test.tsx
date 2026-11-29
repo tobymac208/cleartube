@@ -16,7 +16,7 @@ const signedOut = () => mocked.me.mockRejectedValue(new ApiError(401, "Not signe
 
 beforeEach(() => {
   vi.resetAllMocks();
-  mocked.config.mockResolvedValue({ turnstileSiteKey: null });
+  mocked.config.mockResolvedValue({ turnstileSiteKey: null, contactEmail: null });
   mocked.passkeys.list.mockResolvedValue([]);
   mocked.recordView.mockResolvedValue({
     day: "2026-06-01",

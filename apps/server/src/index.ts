@@ -7,6 +7,7 @@ import { QuotaTracker } from "./content/quota";
 import { Refresher } from "./content/refresher";
 import { YouTubeProvider } from "./content/youtube";
 import { openDb } from "./db";
+import { EnvelopeReporter, noopReporter, reportingLogger, type ErrorReporter } from "./errors";
 import { createLogger, parseLogLevel } from "./logger";
 import { deleteExpiredRateLimits } from "./http";
 import { HibpChecker } from "./auth/passwordPolicy";
@@ -14,7 +15,32 @@ import { TurnstileVerifier } from "./auth/turnstile";
 import { createMailer } from "./mail/mailer";
 
 const config = loadConfig();
-const logger = createLogger({ level: parseLogLevel(config.logLevel) });
+const baseLogger = createLogger({ level: parseLogLevel(config.logLevel) });
+
+// Error-level log lines also go to the error tracker, when one is configured.
+let reporter: ErrorReporter = noopReporter;
+if (config.errorTrackingDsn) {
+  try {
+    reporter = new EnvelopeReporter(config.errorTrackingDsn, {
+      release: config.release,
+      environment: config.isProduction ? "production" : "development",
+      logger: baseLogger,
+    });
+  } catch (err) {
+    baseLogger.error("ERROR_TRACKING_DSN is invalid: errors are only logged", { err });
+  }
+} else if (config.isProduction) {
+  baseLogger.warn("ERROR_TRACKING_DSN is not set: errors are only logged");
+}
+const logger = reportingLogger(baseLogger, reporter);
+
+process.on("uncaughtException", (err) => {
+  logger.error("uncaught exception", { err });
+  void reporter.flush().finally(() => process.exit(1));
+});
+process.on("unhandledRejection", (reason) => {
+  logger.error("unhandled promise rejection", { err: reason });
+});
 const db = openDb(config.databasePath);
 const quota = new QuotaTracker(db, () => new Date(), config.youtubeDailyQuota);
 const provider = config.youtubeApiKey
@@ -49,7 +75,17 @@ if (!botCheck) {
     "TURNSTILE_SITE_KEY/TURNSTILE_SECRET_KEY not set: sign-up has no bot check",
   );
 }
-const { app, ctx } = buildApp({ db, config, provider, mailer, logger, quota, pwned, botCheck });
+const { app, ctx } = buildApp({
+  db,
+  config,
+  provider,
+  mailer,
+  logger,
+  quota,
+  pwned,
+  botCheck,
+  reporter,
+});
 
 const refresher = new Refresher(db, ctx.catalog, logger);
 refresher.start(config.refreshIntervalMinutes * 60 * 1000);
@@ -71,7 +107,7 @@ function shutdown() {
   refresher.stop();
   server.close(() => {
     db.close();
-    process.exit(0);
+    void reporter.flush().finally(() => process.exit(0));
   });
 }
 process.on("SIGINT", shutdown);

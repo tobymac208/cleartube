@@ -40,6 +40,13 @@ export interface Config {
   /** Cloudflare Turnstile keys; bot checks on sign-up are off when unset. */
   turnstileSiteKey: string | undefined;
   turnstileSecretKey: string | undefined;
+  /**
+   * Where to send errors: a DSN for Sentry or any service that accepts its
+   * protocol (GlitchTip, Bugsink, ...). Unset: errors are only logged.
+   */
+  errorTrackingDsn: string | undefined;
+  /** Shown in the privacy policy for questions about privacy practices. */
+  contactEmail: string | undefined;
   /** Directory of the built web app to serve, if any (production single-container mode). */
   webDistPath: string | undefined;
 }
@@ -78,6 +85,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     clientIpHeader: env.CLIENT_IP_HEADER?.trim().toLowerCase() || undefined,
     turnstileSiteKey: env.TURNSTILE_SITE_KEY || undefined,
     turnstileSecretKey: env.TURNSTILE_SECRET_KEY || undefined,
+    errorTrackingDsn: env.ERROR_TRACKING_DSN || undefined,
+    contactEmail: env.CONTACT_EMAIL?.trim() || undefined,
     webDistPath: env.WEB_DIST_PATH || undefined,
   };
 }

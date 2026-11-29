@@ -2,6 +2,7 @@ import type {
   AdminStats,
   ChangeEmailInput,
   ChangePasswordInput,
+  ClientErrorInput,
   DailyStatus,
   FeedbackInput,
   FeedResponse,
@@ -45,7 +46,9 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 }
 
 export const api = {
-  config: () => request<{ turnstileSiteKey: string | null }>("GET", "/config"),
+  config: () =>
+    request<{ turnstileSiteKey: string | null; contactEmail: string | null }>("GET", "/config"),
+  reportError: (input: ClientErrorInput) => request<void>("POST", "/client-errors", input),
   me: () => request<{ user: User }>("GET", "/auth/me").then((r) => r.user),
   login: (input: LoginInput) =>
     request<{ user: User }>("POST", "/auth/login", input).then((r) => r.user),

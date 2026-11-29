@@ -221,7 +221,10 @@ describe("bot checks on public forms", () => {
       botCheck: passing,
       config: { ...testConfig, turnstileSiteKey: "site-key" },
     });
-    expect((await t.request("GET", "/api/config")).body).toEqual({ turnstileSiteKey: "site-key" });
+    expect((await t.request("GET", "/api/config")).body).toEqual({
+      turnstileSiteKey: "site-key",
+      contactEmail: null,
+    });
     expect((await register(t)).status).toBe(400);
     expect((await register(t, { captchaToken: "ok-forgot" })).status).toBe(400);
     expect((await register(t, { captchaToken: "ok-register" })).status).toBe(201);
@@ -243,7 +246,10 @@ describe("bot checks on public forms", () => {
 
   it("are off when Turnstile isn't configured", async () => {
     const t = makeTestApp();
-    expect((await t.request("GET", "/api/config")).body).toEqual({ turnstileSiteKey: null });
+    expect((await t.request("GET", "/api/config")).body).toEqual({
+      turnstileSiteKey: null,
+      contactEmail: null,
+    });
     expect((await register(t)).status).toBe(201);
   });
 });

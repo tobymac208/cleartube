@@ -21,7 +21,7 @@ beforeEach(() => {
 it("retries loading the bot-check config after a failure instead of disabling it for good", async () => {
   mocked.config
     .mockRejectedValueOnce(new Error("network blip"))
-    .mockResolvedValue({ turnstileSiteKey: "site-key-123" });
+    .mockResolvedValue({ turnstileSiteKey: "site-key-123", contactEmail: null });
   mocked.register.mockRejectedValue(
     new ApiError(400, "Please complete the security check and try again"),
   );
