@@ -101,7 +101,11 @@ docker run -p 8080:8080 -v cleartube-data:/data \
   ghcr.io/<owner>/<repo>:latest
 ```
 
-## Before deploying
+## Deploying
+
+ClearTube deploys to Fly.io; see [docs/DEPLOY.md](docs/DEPLOY.md).
+
+### Before deploying
 
 - Set `NODE_ENV=production` (secure cookies, HSTS) and `APP_ORIGIN` to your HTTPS URL.
 - Set `TRUST_PROXY_HOPS` to the number of proxies in front of the app (usually `1`), so
