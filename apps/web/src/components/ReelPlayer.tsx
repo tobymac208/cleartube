@@ -36,6 +36,10 @@ export function ReelPlayer({ video, topicLabel }: Props) {
             title={video.title}
             allow="autoplay; encrypted-media; picture-in-picture"
             allowFullScreen
+            // YouTube refuses to play (error 153) without a Referer identifying the
+            // embedding site. The rest of the app sends no referrer at all (it
+            // protects one-time tokens in URLs); here, only our origin is sent.
+            referrerPolicy="strict-origin-when-cross-origin"
           />
         ) : (
           <button type="button" className="reel-poster" onClick={() => setPlaying(true)}>

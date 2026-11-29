@@ -193,9 +193,12 @@ describe("feed", () => {
     await screen.findByText("Reel abc123");
     expect(container.querySelector("iframe")).toBeNull();
     await userEvent.setup().click(screen.getByRole("button", { name: /play reel abc123/i }));
-    expect(container.querySelector("iframe")?.getAttribute("src")).toMatch(
+    const iframe = container.querySelector("iframe");
+    expect(iframe?.getAttribute("src")).toMatch(
       /^https:\/\/www\.youtube-nocookie\.com\/embed\/abc123\?/,
     );
+    // Without a referrer, YouTube's player shows error 153.
+    expect(iframe?.getAttribute("referrerpolicy")).toBe("strict-origin-when-cross-origin");
   });
 
   it("sends feedback", async () => {
