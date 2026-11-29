@@ -100,3 +100,37 @@ describe("client errors", () => {
     expect((await post()).status).toBe(429);
   });
 });
+
+describe("terms and privacy agreement", () => {
+  it("requires agreeing at sign-up", async () => {
+    const t = makeTestApp();
+    const r = await t.request("POST", "/api/auth/register", {
+      email: "ada@example.com",
+      password: "correct horse battery",
+      displayName: "Ada",
+    });
+    expect(r.status).toBe(400);
+    expect(JSON.stringify(r.body)).toMatch(/agree to the Terms/);
+  });
+
+  it("records agreement at sign-up", async () => {
+    const t = makeTestApp();
+    const r = await t.signUp();
+    expect(r.body.user.termsAccepted).toBe(true);
+  });
+
+  it("keeps the feed closed to older accounts until they agree", async () => {
+    const t = makeTestApp();
+    await t.signUp("ada@example.com", ["coding"]);
+    t.db.prepare("UPDATE users SET terms_accepted_at = NULL").run();
+
+    const closed = await t.request("GET", "/api/feed");
+    expect(closed.status).toBe(403);
+    expect(closed.body.termsRequired).toBe(true);
+    expect((await t.request("GET", "/api/auth/me")).body.user.termsAccepted).toBe(false);
+
+    const agreed = await t.request("POST", "/api/me/accept-terms");
+    expect(agreed.body.user.termsAccepted).toBe(true);
+    expect((await t.request("GET", "/api/feed")).status).toBe(200);
+  });
+});

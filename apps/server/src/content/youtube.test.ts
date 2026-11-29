@@ -68,29 +68,47 @@ function video(id: string, duration: string) {
   };
 }
 
-describe("YouTubeProvider statistics", () => {
-  it("reads channel ids and counts, treating hidden likes as unknown", async () => {
+describe("YouTubeProvider details", () => {
+  it("skips Made for Kids videos and doesn't request statistics", async () => {
+    const parts: (string | null)[] = [];
     const fakeFetch = (async (input: URL) => {
       const body = input.pathname.endsWith("/search")
-        ? { items: [{ id: { videoId: "a" } }, { id: { videoId: "b" } }] }
+        ? { items: [{ id: { videoId: "a" } }, { id: { videoId: "kids" } }] }
         : {
             items: [
               {
                 ...video("a", "PT30S"),
                 snippet: { ...video("a", "PT30S").snippet, channelId: "UC123" },
-                statistics: { viewCount: "12000", likeCount: "900" },
               },
-              { ...video("b", "PT30S"), statistics: { viewCount: "50" } },
+              {
+                ...video("kids", "PT30S"),
+                status: { embeddable: true, privacyStatus: "public", madeForKids: true },
+              },
             ],
           };
-      if (!input.pathname.endsWith("/search")) {
-        expect(input.searchParams.get("part")).toContain("statistics");
-      }
+      if (!input.pathname.endsWith("/search")) parts.push(input.searchParams.get("part"));
       return new Response(JSON.stringify(body), { status: 200 });
     }) as typeof fetch;
 
-    const [a, b] = await new YouTubeProvider("KEY", fakeFetch).search(getTopic("coding")!, 0);
-    expect(a).toMatchObject({ channelId: "UC123", viewCount: 12000, likeCount: 900 });
-    expect(b).toMatchObject({ viewCount: 50, likeCount: null });
+    const result = await new YouTubeProvider("KEY", fakeFetch).search(getTopic("coding")!, 0);
+    expect(result.map((v) => v.id)).toEqual(["a"]);
+    expect(result[0]).toMatchObject({ channelId: "UC123" });
+    expect(parts).toEqual(["snippet,contentDetails,status"]);
+  });
+
+  it("looks up known videos for 1 unit, at most 50 at a time", async () => {
+    const units: number[] = [];
+    const urls: URL[] = [];
+    const fakeFetch = (async (input: URL) => {
+      urls.push(input);
+      return new Response(JSON.stringify({ items: [video("a", "PT30S")] }), { status: 200 });
+    }) as typeof fetch;
+    const provider = new YouTubeProvider("KEY", fakeFetch, (u) => units.push(u));
+
+    expect((await provider.lookup(["a", "deleted"])).map((v) => v.id)).toEqual(["a"]);
+    expect(urls[0]!.pathname).toMatch(/\/videos$/);
+    expect(urls[0]!.searchParams.get("id")).toBe("a,deleted");
+    expect(units).toEqual([1]);
+    await expect(provider.lookup(Array.from({ length: 51 }, (_, i) => `v${i}`))).rejects.toThrow();
   });
 });

@@ -77,6 +77,8 @@ export const registerSchema = z.object({
   password: passwordSchema,
   displayName: displayNameSchema,
   timezone: timeZoneSchema.optional(),
+  /** Agreement to ClearTube's terms (which include YouTube's) and privacy policy. */
+  acceptTerms: z.literal(true, "Please agree to the Terms and Privacy Policy"),
   ...botFields,
 });
 export type RegisterInput = z.input<typeof registerSchema>;

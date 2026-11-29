@@ -12,6 +12,30 @@ function formatDuration(s: number | null): string | null {
 }
 
 /**
+ * Shows that the reel comes from YouTube, with YouTube's own "Developed with
+ * YouTube" logo (unaltered, per the Branding Guidelines) linking to the video.
+ */
+export function YouTubeAttribution({ video }: { video: Video }) {
+  return (
+    <a
+      className="yt-attribution"
+      href={`https://www.youtube.com/shorts/${encodeURIComponent(video.id)}`}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={`Watch “${video.title}” on YouTube`}
+    >
+      <picture>
+        <source
+          srcSet="/brand/developed-with-youtube-light.png"
+          media="(prefers-color-scheme: dark)"
+        />
+        <img src="/brand/developed-with-youtube-dark.png" alt="" width={134} height={48} />
+      </picture>
+    </a>
+  );
+}
+
+/**
  * Click-to-play: nothing loads or autoplays until the person chooses to watch.
  * Embeds use youtube-nocookie.com so nothing is tracked before playing.
  */
@@ -57,6 +81,7 @@ export function ReelPlayer({ video, topicLabel }: Props) {
           <span className="badge subtle">{topicLabel}</span> {video.channelTitle}
           {duration && <> · {duration}</>}
         </p>
+        {!video.demo && <YouTubeAttribution video={video} />}
       </div>
     </article>
   );

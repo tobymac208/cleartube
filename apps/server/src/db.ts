@@ -171,6 +171,16 @@ const MIGRATIONS: string[] = [
   ALTER TABLE videos ADD COLUMN like_count INTEGER;
   CREATE INDEX feedback_video ON feedback(video_id);
   `,
+  // 8: YouTube API policy compliance (Phase 9). Counts aren't used any more;
+  // refreshed_at tracks the 30-day refresh-or-delete rule for API data.
+  `
+  ALTER TABLE videos DROP COLUMN view_count;
+  ALTER TABLE videos DROP COLUMN like_count;
+  ALTER TABLE videos ADD COLUMN refreshed_at INTEGER;
+  UPDATE videos SET refreshed_at = fetched_at;
+  CREATE INDEX videos_refreshed ON videos(refreshed_at) WHERE demo = 0;
+  ALTER TABLE users ADD COLUMN terms_accepted_at TEXT;
+  `,
 ];
 
 export type Db = DatabaseSync;

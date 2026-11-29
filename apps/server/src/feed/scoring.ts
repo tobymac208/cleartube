@@ -9,8 +9,6 @@ export interface Candidate extends Video {
   channelKey: string;
   tags: readonly string[];
   categoryId: string | null;
-  viewCount: number | null;
-  likeCount: number | null;
 }
 
 export interface Votes {
@@ -41,10 +39,6 @@ export const EDUCATIONAL_CATEGORIES: ReadonlySet<string> = new Set([
   "28", // Science & Technology
 ]);
 
-/** A like-to-view ratio around this is ordinary for Shorts; above it is a good sign. */
-export const TYPICAL_LIKE_RATIO = 0.03;
-/** Below this many views, a like ratio is too noisy to mean anything. */
-export const MIN_VIEWS_FOR_RATIO = 1000;
 /** Prior votes the shared channel score shrinks towards zero with. */
 const QUALITY_PRIOR = 5;
 
@@ -76,13 +70,6 @@ export function tagAffinity(
   return Math.min(score, 1);
 }
 
-/** −0.5…+0.5 from the like-to-view ratio, log-scaled around the typical ratio. */
-export function likeRatioScore(likes: number | null, views: number | null): number {
-  if (likes === null || views === null || views < MIN_VIEWS_FOR_RATIO) return 0;
-  const ratio = Math.max(likes / views, 1e-6);
-  return clamp(Math.log2(ratio / TYPICAL_LIKE_RATIO), -1, 1) * 0.5;
-}
-
 /** −0.75…+0.75 from everyone's votes on the channel, shrunk towards 0 when there are few. */
 export function channelQualityScore(votes: Votes | undefined): number {
   if (!votes) return 0;
@@ -98,7 +85,6 @@ export function scoreCandidate(c: Candidate, s: Signals): number {
     channelAffinity(s.channelVotes.get(c.channelKey)) +
     tagAffinity(c.tags, s.likedTags.get(c.topicId)) +
     channelQualityScore(s.channelQuality.get(c.channelKey)) +
-    likeRatioScore(c.likeCount, c.viewCount) +
     educationalScore(c.categoryId)
   );
 }

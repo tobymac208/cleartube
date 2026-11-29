@@ -29,6 +29,14 @@ export function FilterPage() {
         it&apos;s shown, so new rules apply straight away. ClearTube leans strict: it&apos;s better
         to skip a good reel than to show you a harmful one.
       </p>
+      <p className="muted small">
+        The filter, your topics and the daily limit are ClearTube&apos;s choices, not limits set by
+        YouTube. Everything else is still on{" "}
+        <a href="https://www.youtube.com" target="_blank" rel="noopener noreferrer">
+          YouTube
+        </a>{" "}
+        itself.
+      </p>
 
       <div className="card">
         <h2>Politics</h2>

@@ -129,13 +129,13 @@ describe("learned sub-topic queries", () => {
   });
 });
 
-describe("stored counts", () => {
-  it("keeps channel ids and refreshes view and like counts when a video is found again", async () => {
+describe("stored metadata", () => {
+  it("brings a video found again up to date, keeping a known channel id", async () => {
     const t = setup();
-    await seed(t, [rawVideo("v1", { channelId: "UC1", viewCount: 10, likeCount: 1 })]);
-    await seed(t, [rawVideo("v1", { viewCount: 5000, likeCount: 400 })]);
+    await seed(t, [rawVideo("v1", { channelId: "UC1", title: "Old title" })]);
+    await seed(t, [rawVideo("v1", { title: "New title" })]);
     const [c] = t.catalog.unseenCandidates(999, ["martial-arts"]).get("martial-arts")!;
-    expect(c).toMatchObject({ channelKey: "UC1", viewCount: 5000, likeCount: 400 });
+    expect(c).toMatchObject({ channelKey: "UC1", title: "New title" });
   });
 
   it("falls back to the channel title for videos without a channel id", async () => {
@@ -144,13 +144,103 @@ describe("stored counts", () => {
     const [c] = t.catalog.unseenCandidates(999, ["martial-arts"]).get("martial-arts")!;
     expect(c!.channelKey).toBe("title:Dojo");
   });
+});
 
-  it("stores counts as last fetched, even when they're now hidden", async () => {
-    const t = setup();
-    await seed(t, [rawVideo("v1", { channelId: "UC1", viewCount: 5000, likeCount: 400 })]);
-    await seed(t, [rawVideo("v1", { viewCount: 6000, likeCount: null })]);
-    const [c] = t.catalog.unseenCandidates(999, ["martial-arts"]).get("martial-arts")!;
-    expect(c).toMatchObject({ channelKey: "UC1", viewCount: 6000, likeCount: null });
+describe("30-day retention of YouTube data", () => {
+  const DAY = 24 * 60 * 60 * 1000;
+
+  function retentionSetup() {
+    const db = openDb(":memory:");
+    let now = 0;
+    const lookups: string[][] = [];
+    const current = new Map<string, RawVideo>();
+    let budget = 10_000;
+    const provider: VideoProvider = {
+      name: "lookup",
+      costPerLookup: 1,
+      search: () => Promise.resolve([...current.values()]),
+      lookup: (ids) => {
+        lookups.push([...ids]);
+        return Promise.resolve(ids.flatMap((id) => current.get(id) ?? []));
+      },
+    };
+    const catalog = new Catalog(db, provider, {
+      cacheMs: DAY,
+      now: () => now,
+      budget: { remaining: () => budget },
+    });
+    return {
+      db,
+      catalog,
+      lookups,
+      current,
+      setNow: (ms: number) => (now = ms),
+      setBudget: (n: number) => (budget = n),
+      ids: () =>
+        (db.prepare("SELECT id FROM videos ORDER BY id").all() as { id: string }[]).map(
+          (r) => r.id,
+        ),
+    };
+  }
+
+  it("refreshes rated videos after 25 days and deletes ones YouTube no longer returns", async () => {
+    const t = retentionSetup();
+    for (const id of ["kept", "gone", "unrated"]) t.current.set(id, rawVideo(id, { title: id }));
+    await t.catalog.ensureFresh(["martial-arts"]);
+    like(t.db, "kept");
+    like(t.db, "gone");
+
+    t.current.delete("gone"); // deleted or made private on YouTube
+    t.current.set("kept", rawVideo("kept", { title: "Renamed" }));
+    t.setNow(26 * DAY);
+    expect(await t.catalog.enforceRetention()).toEqual({ refreshed: 1, gone: 1, expired: 0 });
+    expect(t.lookups).toEqual([["kept", "gone"]]);
+    expect(t.ids()).toEqual(["kept", "unrated"]);
+    expect(t.catalog.getVideo("kept")!.title).toBe("Renamed");
+
+    // Unrated videos aren't looked up; nothing refreshed them, so they go at 30 days.
+    t.setNow(31 * DAY);
+    expect(await t.catalog.enforceRetention()).toEqual({ refreshed: 0, gone: 0, expired: 1 });
+    expect(t.ids()).toEqual(["kept"]);
+  });
+
+  it("deletes anything older than 30 days when it can't refresh (no quota)", async () => {
+    const t = retentionSetup();
+    t.current.set("v", rawVideo("v"));
+    await t.catalog.ensureFresh(["martial-arts"]);
+    like(t.db, "v");
+    t.setBudget(0);
+    t.setNow(31 * DAY);
+    expect(await t.catalog.enforceRetention()).toEqual({ refreshed: 0, gone: 0, expired: 1 });
+    expect(t.lookups).toEqual([]);
+    expect(t.ids()).toEqual([]);
+  });
+
+  it("restarts the clock when a search finds a video again, and leaves demo content alone", async () => {
+    const t = retentionSetup();
+    t.current.set("v", rawVideo("v"));
+    t.current.set("demo", rawVideo("demo", { demo: true }));
+    await t.catalog.ensureFresh(["martial-arts"]);
+    t.setNow(20 * DAY);
+    await t.catalog.ensureFresh(["martial-arts"]); // cache expired: searched again
+    t.setNow(45 * DAY); // 45 days after first stored, 25 since found again
+    expect((await t.catalog.enforceRetention()).expired).toBe(0);
+    t.setNow(51 * DAY);
+    expect((await t.catalog.enforceRetention()).expired).toBe(1);
+    expect(t.ids()).toEqual(["demo"]);
+  });
+
+  it("looks videos up in batches of 50", async () => {
+    const t = retentionSetup();
+    for (let i = 0; i < 120; i++) {
+      const id = `v${String(i).padStart(3, "0")}`;
+      t.current.set(id, rawVideo(id));
+    }
+    await t.catalog.ensureFresh(["martial-arts"]);
+    for (const id of t.current.keys()) like(t.db, id);
+    t.setNow(26 * DAY);
+    expect((await t.catalog.enforceRetention()).refreshed).toBe(120);
+    expect(t.lookups.map((b) => b.length)).toEqual([50, 50, 20]);
   });
 });
 

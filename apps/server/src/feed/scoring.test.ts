@@ -4,7 +4,6 @@ import { rankFeed } from "./ranker";
 import {
   EMPTY_SIGNALS,
   isChannelDropped,
-  likeRatioScore,
   normaliseTag,
   personalisePools,
   toPublicVideo,
@@ -26,8 +25,6 @@ function cand(id: string, overrides: Partial<Candidate> = {}): Candidate {
     channelKey: "UC-neutral",
     tags: [],
     categoryId: null,
-    viewCount: null,
-    likeCount: null,
     ...overrides,
   };
 }
@@ -153,23 +150,6 @@ describe("sub-topic tags", () => {
 });
 
 describe("evergreen, educational content", () => {
-  it("prefers a higher like-to-view ratio", () => {
-    const pool = [
-      cand("low", { viewCount: 100_000, likeCount: 500 }),
-      cand("unknown"),
-      cand("high", { viewCount: 100_000, likeCount: 10_000 }),
-    ];
-    expect(order(pool, EMPTY_SIGNALS)).toEqual(["high", "unknown", "low"]);
-  });
-
-  it("ignores ratios from too few views or hidden like counts", () => {
-    expect(likeRatioScore(90, 100)).toBe(0);
-    expect(likeRatioScore(null, 1_000_000)).toBe(0);
-    expect(likeRatioScore(30_000, 1_000_000)).toBeCloseTo(0);
-    expect(likeRatioScore(1_000_000, 1_000_000)).toBe(0.5);
-    expect(likeRatioScore(0, 1_000_000)).toBe(-0.5);
-  });
-
   it("prefers Education, Science & Technology and Howto categories", () => {
     const pool = [
       cand("gaming", { categoryId: "20" }),
@@ -227,7 +207,7 @@ describe("combined", () => {
   });
 
   it("strips internal fields before reaching the client", () => {
-    const pub = toPublicVideo(cand("a", { tags: ["x"], viewCount: 5, likeCount: 1 }));
+    const pub = toPublicVideo(cand("a", { tags: ["x"] }));
     expect(Object.keys(pub).sort()).toEqual([
       "channelTitle",
       "demo",

@@ -62,32 +62,51 @@ what the API would.
    in a row from the same topic. 👍/👎 feedback adjusts the weights. Within a
    topic, reels are ordered by [`scoreCandidate`](apps/server/src/feed/scoring.ts):
    channels the person found worth it, tags shared with their 👍 reels, a shared
-   channel score from everyone's votes, the like-to-view ratio and educational
-   categories. Channels with repeated 👎 are left out. Tags common to 👍 reels
+   channel score from everyone's votes, and educational categories. Channels with repeated 👎 are left out. Tags common to 👍 reels
    also become extra search queries for the topic.
 5. **Limit:** the server counts each reel shown against the day's limit, which
    resets at local midnight. Raising the limit only takes effect the next day.
 
 ## Configuration
 
-| Variable                                      | Default                          | Notes                                                            |
-| --------------------------------------------- | -------------------------------- | ---------------------------------------------------------------- |
-| `PORT`                                        | `8787` (`8080` in Docker)        |                                                                  |
-| `DATABASE_PATH`                               | `./cleartube.db`                 | `/data/cleartube.db` in Docker (a volume)                        |
-| `APP_ORIGIN`                                  | `http://localhost:5173`          | Origin allowed to make state-changing calls                      |
-| `YOUTUBE_API_KEY`                             | (empty)                          | Empty means demo content                                         |
-| `CONTENT_CACHE_HOURS`                         | `12`                             | Per-topic cache lifetime                                         |
-| `WEB_DIST_PATH`                               | (empty)                          | Serve the built web app from the API                             |
-| `SMTP_URL`                                    | (empty)                          | Any SMTP provider; empty prints emails to the log                |
-| `MAIL_FROM`                                   | `ClearTube <no-reply@localhost>` | Sender address                                                   |
-| `ADMIN_EMAILS`                                | (empty)                          | Comma-separated; verified accounts get `/admin`                  |
-| `YOUTUBE_DAILY_QUOTA`                         | `10000`                          | Refreshes stop before exceeding it                               |
-| `LOG_LEVEL`                                   | `info`                           | JSON logs: `debug`, `info`, `warn`, `error`                      |
-| `REFRESH_INTERVAL_MINUTES`                    | `30`                             | Background topic refresh; `0` turns it off                       |
-| `BREACHED_PASSWORD_CHECK`                     | `true`                           | Check new passwords against Have I Been Pwned                    |
-| `TRUST_PROXY_HOPS`                            | `0`                              | Proxies appending to `X-Forwarded-For` (usually `1` when hosted) |
-| `CLIENT_IP_HEADER`                            | (empty)                          | Header the proxy sets to the visitor IP (`x-real-ip` on Railway) |
-| `TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY` | (empty)                          | Cloudflare Turnstile bot check; off when unset                   |
+| Variable                                      | Default                          | Notes                                                                  |
+| --------------------------------------------- | -------------------------------- | ---------------------------------------------------------------------- |
+| `PORT`                                        | `8787` (`8080` in Docker)        |                                                                        |
+| `DATABASE_PATH`                               | `./cleartube.db`                 | `/data/cleartube.db` in Docker (a volume)                              |
+| `APP_ORIGIN`                                  | `http://localhost:5173`          | Origin allowed to make state-changing calls                            |
+| `YOUTUBE_API_KEY`                             | (empty)                          | Empty means demo content                                               |
+| `CONTENT_CACHE_HOURS`                         | `12`                             | Per-topic cache lifetime                                               |
+| `WEB_DIST_PATH`                               | (empty)                          | Serve the built web app from the API                                   |
+| `SMTP_URL`                                    | (empty)                          | Any SMTP provider; empty prints emails to the log                      |
+| `MAIL_FROM`                                   | `ClearTube <no-reply@localhost>` | Sender address                                                         |
+| `ADMIN_EMAILS`                                | (empty)                          | Comma-separated; verified accounts get `/admin`                        |
+| `YOUTUBE_DAILY_QUOTA`                         | `10000`                          | Refreshes stop before exceeding it                                     |
+| `LOG_LEVEL`                                   | `info`                           | JSON logs: `debug`, `info`, `warn`, `error`                            |
+| `REFRESH_INTERVAL_MINUTES`                    | `30`                             | Background topic refresh; `0` turns it off                             |
+| `BREACHED_PASSWORD_CHECK`                     | `true`                           | Check new passwords against Have I Been Pwned                          |
+| `TRUST_PROXY_HOPS`                            | `0`                              | Proxies appending to `X-Forwarded-For` (usually `1` when hosted)       |
+| `CLIENT_IP_HEADER`                            | (empty)                          | Header the proxy sets to the visitor IP (`x-real-ip` on Railway)       |
+| `TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY` | (empty)                          | Cloudflare Turnstile bot check; off when unset                         |
+| `ERROR_TRACKING_DSN`                          | (empty)                          | Sentry-protocol DSN (Sentry, GlitchTip, Bugsink); logs only when unset |
+| `CONTACT_EMAIL`                               | (empty)                          | Privacy contact shown in the privacy policy                            |
+
+## Monitoring
+
+- **Errors:** set `ERROR_TRACKING_DSN` to a project DSN from Sentry, GlitchTip or
+  Bugsink. Server errors (every `error` log line, uncaught exceptions) and
+  browser errors (sent via `/api/client-errors`) are reported with the release.
+  Reports are scrubbed of query strings, email addresses and tokens, and carry
+  no IPs, cookies or user details. Set up alert rules in the tracker.
+- **Uptime:** point an uptime monitor (UptimeRobot, Better Stack, Checkly, ...)
+  at `/api/health`. It returns 503 when the database is unusable. Stale content
+  and an exhausted YouTube quota appear in `warnings` with status 200; alert on
+  the keyword `"degraded"` too if you want to hear about those.
+
+## YouTube API compliance
+
+See [docs/YOUTUBE_COMPLIANCE.md](docs/YOUTUBE_COMPLIANCE.md): what YouTube's
+policies require and where the app handles each one (30-day data refresh,
+Made for Kids, branding, privacy policy and terms).
 
 ## CI/CD
 

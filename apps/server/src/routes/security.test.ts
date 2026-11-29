@@ -203,6 +203,7 @@ describe("bot checks on public forms", () => {
   };
   const register = (t: T, extra: Record<string, string> = {}) =>
     t.request("POST", "/api/auth/register", {
+      acceptTerms: true,
       email: EMAIL,
       password: PASSWORD,
       displayName: "Ada",

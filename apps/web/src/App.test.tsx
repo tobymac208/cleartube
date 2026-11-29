@@ -124,6 +124,22 @@ describe("register", () => {
     expect(mocked.register).not.toHaveBeenCalled();
   });
 
+  it("requires agreeing to the Terms and Privacy Policy", async () => {
+    signedOut();
+    renderApp("/register");
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText("Name"), "Ada");
+    await user.type(screen.getByLabelText("Email"), "ada@example.com");
+    await user.type(screen.getByLabelText("Password"), "violet kettle orbit drum");
+    await user.type(screen.getByLabelText("Confirm password"), "violet kettle orbit drum");
+    await user.click(screen.getByRole("button", { name: "Create account" }));
+    expect(await screen.findByText(/agree to the Terms/)).toBeInTheDocument();
+    expect(mocked.register).not.toHaveBeenCalled();
+    for (const link of screen.getAllByRole("link", { name: "YouTube Terms of Service" })) {
+      expect(link).toHaveAttribute("href", "https://www.youtube.com/t/terms");
+    }
+  });
+
   it("shows the server's breached-password message on the password field", async () => {
     signedOut();
     mocked.register.mockRejectedValue(
@@ -137,12 +153,14 @@ describe("register", () => {
     await user.type(screen.getByLabelText("Email"), "ada@example.com");
     await user.type(screen.getByLabelText("Password"), "violet kettle orbit drum");
     await user.type(screen.getByLabelText("Confirm password"), "violet kettle orbit drum");
+    await user.click(screen.getByRole("checkbox", { name: /I agree/ }));
     await user.click(screen.getByRole("button", { name: "Create account" }));
     // The confirmation stays in the browser; only the password is sent.
     expect(mocked.register).toHaveBeenCalledWith({
       displayName: "Ada",
       email: "ada@example.com",
       password: "violet kettle orbit drum",
+      acceptTerms: true,
       timezone: expect.any(String),
     });
     const field = screen.getByLabelText("Password");

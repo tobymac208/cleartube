@@ -90,10 +90,18 @@ const { app, ctx } = buildApp({
 const refresher = new Refresher(db, ctx.catalog, logger);
 refresher.start(config.refreshIntervalMinutes * 60 * 1000);
 
+// Keep stored YouTube data within the API policies' 30-day limit.
+const enforceRetention = () =>
+  void ctx.catalog
+    .enforceRetention()
+    .catch((err: unknown) => logger.error("youtube data retention failed", { err }));
+setTimeout(enforceRetention, 10_000).unref();
+
 const cleanup = setInterval(
   () => {
     deleteExpiredSessions(db, Date.now());
     deleteExpiredRateLimits(db, Date.now());
+    enforceRetention();
   },
   60 * 60 * 1000,
 );

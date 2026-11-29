@@ -7,11 +7,11 @@ import {
   NotFoundError,
   QuietHoursError,
 } from "../feed/service";
-import { jsonError, parseBody, requireAuth, type AppEnv } from "../http";
+import { jsonError, parseBody, requireAuth, requireTerms, type AppEnv } from "../http";
 
 export function feedRoutes({ db, now, feed }: AppContext) {
   const app = new Hono<AppEnv>();
-  app.use("*", requireAuth(db, now));
+  app.use("*", requireAuth(db, now), requireTerms(db));
 
   app.get("/", async (c) => c.json(await feed.feed(c.get("userId"))));
 

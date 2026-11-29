@@ -31,6 +31,7 @@ it("retries loading the bot-check config after a failure instead of disabling it
   await user.type(screen.getByLabelText("Email"), "ada@example.com");
   await user.type(screen.getByLabelText("Password"), "violet kettle orbit drum");
   await user.type(screen.getByLabelText("Confirm password"), "violet kettle orbit drum");
+  await user.click(screen.getByRole("checkbox", { name: /I agree/ }));
   await user.click(screen.getByRole("button", { name: "Create account" }));
 
   // The server rejected the unchecked sign-up; the config is fetched again and the

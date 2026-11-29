@@ -32,9 +32,7 @@ interface VideosResponse {
       thumbnails?: Record<string, { url: string } | undefined>;
     };
     contentDetails?: { duration?: string };
-    /** Counts are strings; likeCount is absent when the owner hides it. */
-    statistics?: { viewCount?: string; likeCount?: string };
-    status?: { embeddable?: boolean; privacyStatus?: string };
+    status?: { embeddable?: boolean; privacyStatus?: string; madeForKids?: boolean };
   }[];
 }
 
@@ -47,6 +45,8 @@ export class YouTubeProvider implements VideoProvider {
   readonly name = "youtube";
   /** search.list (100) + one videos.list (1). */
   readonly costPerSearch = 101;
+  /** One videos.list call, however many parts and ids (up to 50). */
+  readonly costPerLookup = 1;
 
   constructor(
     private readonly apiKey: string,
@@ -83,18 +83,33 @@ export class YouTubeProvider implements VideoProvider {
     const ids = (search.items ?? []).flatMap((i) => (i.id?.videoId ? [i.id.videoId] : []));
     if (ids.length === 0) return [];
 
-    // search.list doesn't return category, tags, full description, duration or
-    // counts. videos.list costs 1 unit however many parts are requested.
+    // search.list doesn't return category, tags, full description or duration.
+    return this.details(ids);
+  }
+
+  async lookup(ids: readonly string[]): Promise<RawVideo[]> {
+    if (ids.length === 0) return [];
+    if (ids.length > 50) throw new Error("lookup takes at most 50 ids");
+    return this.details(ids);
+  }
+
+  /**
+   * videos.list for up to 50 ids. View and like counts aren't requested: the
+   * app doesn't use them (YouTube's policies forbid deriving metrics from them).
+   */
+  private async details(ids: readonly string[]): Promise<RawVideo[]> {
     const details = await this.get<VideosResponse>("videos", {
-      part: "snippet,contentDetails,status,statistics",
+      part: "snippet,contentDetails,status",
       id: ids.join(","),
     });
-
     return (details.items ?? []).flatMap((v): RawVideo[] => {
       const s = v.snippet;
       if (!s?.title || v.status?.embeddable === false || v.status?.privacyStatus !== "public") {
         return [];
       }
+      // Made for Kids videos need tracking turned off in the player and
+      // COPPA-compliant handling; ClearTube is for adults, so it skips them.
+      if (v.status.madeForKids === true) return [];
       const durationSeconds = v.contentDetails?.duration
         ? parseIsoDuration(v.contentDetails.duration)
         : null;
@@ -113,17 +128,9 @@ export class YouTubeProvider implements VideoProvider {
           thumbnailUrl: thumb ?? `https://i.ytimg.com/vi/${v.id}/hqdefault.jpg`,
           durationSeconds,
           publishedAt: s.publishedAt ?? null,
-          viewCount: count(v.statistics?.viewCount),
-          likeCount: count(v.statistics?.likeCount),
           demo: false,
         },
       ];
     });
   }
-}
-
-function count(value: string | undefined): number | null {
-  if (value === undefined) return null;
-  const n = Number(value);
-  return Number.isSafeInteger(n) && n >= 0 ? n : null;
 }

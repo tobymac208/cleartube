@@ -62,6 +62,7 @@ async function fillRegister() {
   await user.type(screen.getByLabelText("Email"), "ada@example.com");
   await user.type(screen.getByLabelText("Password"), "violet kettle orbit drum");
   await user.type(screen.getByLabelText("Confirm password"), "violet kettle orbit drum");
+  await user.click(screen.getByRole("checkbox", { name: /I agree/ }));
   return user;
 }
 

@@ -57,6 +57,25 @@ export function requireAuth(db: Db, now: () => Date): MiddlewareHandler<AppEnv> 
 }
 
 /**
+ * After requireAuth: YouTube content is only served to people who have agreed
+ * to the Terms (which include YouTube's) and the Privacy Policy.
+ */
+export function requireTerms(db: Db): MiddlewareHandler<AppEnv> {
+  return async (c, next) => {
+    const row = db
+      .prepare("SELECT terms_accepted_at FROM users WHERE id = ?")
+      .get(c.get("userId")) as { terms_accepted_at: string | null } | undefined;
+    if (!row?.terms_accepted_at) {
+      return c.json(
+        { error: "Please agree to the Terms and Privacy Policy first", termsRequired: true },
+        403,
+      );
+    }
+    await next();
+  };
+}
+
+/**
  * The client's IP address. Behind a reverse proxy (most hosts), the socket
  * address is the proxy's, and the real client is in X-Forwarded-For. That header
  * is client-controlled except for the entries your own proxies append, so only

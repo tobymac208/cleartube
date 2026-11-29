@@ -22,6 +22,8 @@ export interface User {
   /** The person's own extra filter words. */
   blockedWords: string[];
   topics: TopicId[];
+  /** Has agreed to the current Terms and Privacy Policy (required to use the feed). */
+  termsAccepted: boolean;
 }
 
 export interface Video {

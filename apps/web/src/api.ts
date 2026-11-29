@@ -75,6 +75,7 @@ export const api = {
   updateSettings: (input: SettingsInput) =>
     request<{ user: User }>("PATCH", "/me/settings", input).then((r) => r.user),
   deleteAccount: (password: string) => request<void>("DELETE", "/me", { password }),
+  acceptTerms: () => request<{ user: User }>("POST", "/me/accept-terms").then((r) => r.user),
 
   feed: () => request<FeedResponse>("GET", "/feed"),
   recordView: (videoId: string) => request<DailyStatus>("POST", "/feed/views", { videoId }),
