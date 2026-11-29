@@ -1,25 +1,27 @@
-import type { TopicId, Video } from "@cleartube/shared";
+import type { TopicId } from "@cleartube/shared";
 
 /** Never show the same topic more than this many times in a row when others are available. */
 const MAX_RUN = 2;
 
 /**
  * Interleave candidates from each topic, choosing each slot's topic at random in
- * proportion to the person's interest weights. Pure and deterministic given `rng`.
+ * proportion to the person's interest weights. Within a topic, candidates are
+ * taken in the order given (see `personalisePools`). Pure and deterministic
+ * given `rng`.
  *
  * @param recent topics of the most recently viewed reels (oldest first), so runs
  *   are avoided across batch boundaries too.
  */
-export function rankFeed(
-  pools: ReadonlyMap<TopicId, readonly Video[]>,
+export function rankFeed<T extends { topicId: TopicId }>(
+  pools: ReadonlyMap<TopicId, readonly T[]>,
   weights: ReadonlyMap<TopicId, number>,
   count: number,
   rng: () => number = Math.random,
   recent: readonly TopicId[] = [],
-): Video[] {
+): T[] {
   const queues = new Map([...pools].map(([t, vs]) => [t, [...vs]]));
   const history = [...recent];
-  const out: Video[] = [];
+  const out: T[] = [];
 
   while (out.length < count) {
     const available = [...queues].filter(([, q]) => q.length > 0).map(([t]) => t);

@@ -2,10 +2,12 @@ import {
   assessVideo,
   getTopic,
   REPORT_HIDE_THRESHOLD,
+  type Topic,
   type TopicId,
   type Video,
 } from "@cleartube/shared";
 import type { Db } from "../db";
+import { isGenericTag, normaliseTag, type Candidate } from "../feed/scoring";
 import { silentLogger, type Logger } from "../logger";
 import type { RawVideo, VideoProvider } from "./types";
 
@@ -17,9 +19,12 @@ interface VideoRow {
   tags: string;
   category_id: string | null;
   channel_title: string;
+  channel_id: string | null;
   thumbnail_url: string;
   duration_seconds: number | null;
   published_at: string | null;
+  view_count: number | null;
+  like_count: number | null;
   demo: number;
 }
 
@@ -32,10 +37,16 @@ export interface CatalogOptions {
   logger?: Logger;
   /** Remaining quota; refreshes that would exceed it are skipped. */
   budget?: { remaining(): number };
+  /** 👍 reels a tag must appear on (across everyone) before it becomes a search query. */
+  learnedQueryMinLikes?: number;
 }
 
 /** Max unseen candidates read per topic when building a feed. */
 const POOL_SIZE = 100;
+/** At most this many learned sub-topic queries are added to a topic's rotation. */
+export const MAX_LEARNED_QUERIES = 3;
+/** 👍 reels considered when learning sub-topic queries (most recent first). */
+const LEARNING_WINDOW = 500;
 
 function passesFilter(
   v: {
@@ -122,7 +133,11 @@ export class Catalog {
       return;
     }
 
-    const raw = await this.provider.search(topic, attempt);
+    const learned = this.learnedQueries(topic);
+    const raw = await this.provider.search(
+      learned.length ? { ...topic, queries: [...topic.queries, ...learned] } : topic,
+      attempt,
+    );
     const now = this.now();
     // Admin terms are applied only when serving, so removing one is fully reversible.
     const kept = raw.filter((v) => passesFilter(v));
@@ -140,12 +155,66 @@ export class Catalog {
       .run(topicId, now);
   }
 
+  /**
+   * Sub-topic queries learned from what people found worth it: tags that appear
+   * on at least `learnedQueryMinLikes` 👍 reels in this topic (for example
+   * "jiu jitsu" within martial arts). Tags must pass the wellbeing filter and
+   * admin terms. Most-liked first, ties alphabetical, so the result is stable.
+   */
+  learnedQueries(topic: Topic): string[] {
+    const minLikes = this.opts.learnedQueryMinLikes ?? 3;
+    const rows = this.db
+      .prepare(
+        `SELECT v.tags FROM feedback f JOIN videos v ON v.id = f.video_id
+         WHERE v.topic_id = ? AND f.value = 1
+         ORDER BY f.created_at DESC LIMIT ?`,
+      )
+      .all(topic.id, LEARNING_WINDOW) as { tags: string }[];
+    if (rows.length < minLikes) return [];
+
+    const counts = new Map<string, number>();
+    for (const r of rows) {
+      for (const tag of new Set((JSON.parse(r.tags) as string[]).map(normaliseTag))) {
+        counts.set(tag, (counts.get(tag) ?? 0) + 1);
+      }
+    }
+    const known = new Set([
+      normaliseTag(topic.id),
+      normaliseTag(topic.label),
+      ...topic.queries.map(normaliseTag),
+    ]);
+    const terms = this.globalTerms();
+    const label = topic.label.toLowerCase();
+    return [...counts]
+      .filter(
+        ([tag, n]) =>
+          n >= minLikes &&
+          tag.length >= 3 &&
+          tag.length <= 40 &&
+          /\p{L}/u.test(tag) &&
+          !known.has(tag) &&
+          !isGenericTag(tag) &&
+          passesFilter({ title: tag, description: "", tags: [] }, terms),
+      )
+      .sort(([a, x], [b, y]) => y - x || a.localeCompare(b))
+      .slice(0, MAX_LEARNED_QUERIES)
+      .map(([tag]) =>
+        // Keep the search anchored to the topic: "guard pass" → "guard pass martial arts".
+        label.split(" ").some((w) => tag.split(" ").includes(w)) ? tag : `${tag} ${label}`,
+      );
+  }
+
   private store(topicId: TopicId, videos: RawVideo[], now: number): void {
+    // A video found again keeps its topic and position but gets fresh counts.
     const insert = this.db.prepare(
-      `INSERT OR IGNORE INTO videos
-        (id, topic_id, title, description, tags, category_id, channel_title, thumbnail_url,
-         duration_seconds, published_at, demo, fetched_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO videos
+        (id, topic_id, title, description, tags, category_id, channel_title, channel_id,
+         thumbnail_url, duration_seconds, published_at, view_count, like_count, demo, fetched_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET
+         channel_id = COALESCE(excluded.channel_id, channel_id),
+         view_count = COALESCE(excluded.view_count, view_count),
+         like_count = COALESCE(excluded.like_count, like_count)`,
     );
     for (const v of videos) {
       insert.run(
@@ -156,9 +225,12 @@ export class Catalog {
         JSON.stringify(v.tags),
         v.categoryId ?? null,
         v.channelTitle,
+        v.channelId ?? null,
         v.thumbnailUrl,
         v.durationSeconds,
         v.publishedAt,
+        v.viewCount ?? null,
+        v.likeCount ?? null,
         v.demo ? 1 : 0,
         now,
       );
@@ -173,7 +245,7 @@ export class Catalog {
     userId: number,
     topicIds: TopicId[],
     userTerms: readonly string[] = [],
-  ): Map<TopicId, Video[]> {
+  ): Map<TopicId, Candidate[]> {
     const customTerms = [...userTerms, ...this.globalTerms()];
     // Also hides videos an admin removed, and videos enough people reported
     // unless an admin reviewed and allowed them.
@@ -190,11 +262,11 @@ export class Catalog {
        ORDER BY v.fetched_at DESC, v.rowid
        LIMIT ? OFFSET ?`,
     );
-    const pools = new Map<TopicId, Video[]>();
+    const pools = new Map<TopicId, Candidate[]>();
     for (const topicId of topicIds) {
       // Read in batches so rows rejected by the filter (or custom words) don't
       // crowd out permitted candidates further down.
-      const pool: Video[] = [];
+      const pool: Candidate[] = [];
       for (let offset = 0; pool.length < POOL_SIZE; offset += POOL_SIZE) {
         const rows = stmt.all(
           topicId,
@@ -204,16 +276,12 @@ export class Catalog {
           offset,
         ) as unknown as VideoRow[];
         for (const r of rows) {
+          const tags = JSON.parse(r.tags) as string[];
           const ok = passesFilter(
-            {
-              title: r.title,
-              description: r.description,
-              tags: JSON.parse(r.tags) as string[],
-              categoryId: r.category_id,
-            },
+            { title: r.title, description: r.description, tags, categoryId: r.category_id },
             customTerms,
           );
-          if (ok && pool.length < POOL_SIZE) pool.push(toVideo(r));
+          if (ok && pool.length < POOL_SIZE) pool.push(toCandidate(r, tags));
         }
         if (rows.length < POOL_SIZE) break;
       }
@@ -263,3 +331,22 @@ function toVideo(r: VideoRow): Video {
     demo: r.demo === 1,
   };
 }
+
+function toCandidate(r: VideoRow, tags: string[]): Candidate {
+  return {
+    ...toVideo(r),
+    channelKey: channelKey(r.channel_id, r.channel_title),
+    tags,
+    categoryId: r.category_id,
+    viewCount: r.view_count,
+    likeCount: r.like_count,
+  };
+}
+
+/** Identifies a channel: its id when stored, else its title (older rows, demo content). */
+export function channelKey(channelId: string | null, channelTitle: string): string {
+  return channelId ?? `title:${channelTitle}`;
+}
+
+/** The same key in SQL, for a `videos` row aliased as `v`. */
+export const CHANNEL_KEY_SQL = "COALESCE(v.channel_id, 'title:' || v.channel_title)";

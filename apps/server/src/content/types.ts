@@ -8,9 +8,14 @@ export interface RawVideo {
   tags: string[];
   categoryId: string | undefined;
   channelTitle: string;
+  /** The provider's stable channel id, when known. */
+  channelId?: string;
   thumbnailUrl: string;
   durationSeconds: number | null;
   publishedAt: string | null;
+  /** Public counts at fetch time; null when hidden or unknown. */
+  viewCount?: number | null;
+  likeCount?: number | null;
   demo: boolean;
 }
 

@@ -67,3 +67,30 @@ function video(id: string, duration: string) {
     status: { embeddable: true, privacyStatus: "public" },
   };
 }
+
+describe("YouTubeProvider statistics", () => {
+  it("reads channel ids and counts, treating hidden likes as unknown", async () => {
+    const fakeFetch = (async (input: URL) => {
+      const body = input.pathname.endsWith("/search")
+        ? { items: [{ id: { videoId: "a" } }, { id: { videoId: "b" } }] }
+        : {
+            items: [
+              {
+                ...video("a", "PT30S"),
+                snippet: { ...video("a", "PT30S").snippet, channelId: "UC123" },
+                statistics: { viewCount: "12000", likeCount: "900" },
+              },
+              { ...video("b", "PT30S"), statistics: { viewCount: "50" } },
+            ],
+          };
+      if (!input.pathname.endsWith("/search")) {
+        expect(input.searchParams.get("part")).toContain("statistics");
+      }
+      return new Response(JSON.stringify(body), { status: 200 });
+    }) as typeof fetch;
+
+    const [a, b] = await new YouTubeProvider("KEY", fakeFetch).search(getTopic("coding")!, 0);
+    expect(a).toMatchObject({ channelId: "UC123", viewCount: 12000, likeCount: 900 });
+    expect(b).toMatchObject({ viewCount: 50, likeCount: null });
+  });
+});

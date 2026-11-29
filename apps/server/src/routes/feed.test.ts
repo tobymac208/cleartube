@@ -198,3 +198,50 @@ describe("daily limit settings", () => {
     expect((await t.request("GET", "/api/feed")).body.viewedToday).toBe(0);
   });
 });
+
+describe("personalisation", () => {
+  function setup() {
+    const provider = new FakeProvider(2);
+    provider.extra = ["bad-1", "bad-2", "bad-3"].map((id) =>
+      rawVideo(id, { channelId: "UC-bad", channelTitle: "Bad", tags: ["noise"] }),
+    );
+    return makeTestApp({ provider });
+  }
+
+  async function rate(t: ReturnType<typeof setup>, videoId: string, value: 1 | -1) {
+    await t.request("POST", "/api/feed/views", { videoId });
+    const r = await t.request("POST", "/api/feed/feedback", { videoId, value });
+    expect(r.status).toBe(204);
+  }
+
+  it("quietly drops a channel after two 👎", async () => {
+    const t = setup();
+    await t.signUp("ada@example.com", ["coding"]);
+    const first = (await t.request("GET", "/api/feed")).body.items.map((v: any) => v.id);
+    expect(first).toContain("bad-3");
+
+    await rate(t, "bad-1", -1);
+    await rate(t, "bad-2", -1);
+    const next = (await t.request("GET", "/api/feed")).body.items.map((v: any) => v.id);
+    expect(next).not.toContain("bad-3");
+    expect(next.length).toBeGreaterThan(0);
+  });
+
+  it("moves a channel someone found worth it to the front", async () => {
+    const t = setup();
+    await t.signUp("ada@example.com", ["coding"]);
+    await t.request("GET", "/api/feed");
+    await rate(t, "bad-1", 1);
+    const [top] = (await t.request("GET", "/api/feed")).body.items;
+    expect(top.id).toMatch(/^bad-/);
+  });
+
+  it("never sends ranking internals to the client", async () => {
+    const t = setup();
+    await t.signUp("ada@example.com", ["coding"]);
+    const [item] = (await t.request("GET", "/api/feed")).body.items;
+    for (const key of ["channelKey", "tags", "categoryId", "viewCount", "likeCount"]) {
+      expect(item).not.toHaveProperty(key);
+    }
+  });
+});
