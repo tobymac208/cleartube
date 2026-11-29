@@ -1,65 +1,72 @@
-# Deploying ClearTube to Fly.io
+# Deploying ClearTube to Railway
 
-One always-on `shared-cpu-1x` machine with 512 MB RAM, plus a 1 GB volume for the
-SQLite database: about **$3.85/month**, inside Fly's free $5 monthly allowance
-(with a card on file). Configuration is in [`fly.toml`](../fly.toml).
+One service built from the [`Dockerfile`](../Dockerfile), with a volume at `/data`
+for the SQLite database, on Railway's **Hobby plan ($5/month, $5 of usage
+included)**. Expected usage is about $2–3/month.
+
+## Spending cap
+
+Set a **hard usage limit of $10** (Railway's minimum) in the workspace's
+**Usage** page. When it's reached, Railway takes the app offline instead of
+billing more, so the most a month can cost is $10. Railway emails at 75%, 90%
+and 100%.
 
 ## Only `main` is deployed
 
-Production runs exactly what's on `main`, nothing else. Local and branch work
-stays on the dev server until it's merged.
+Production runs exactly what's on `main`, nothing else.
 
 - **Automatic (normal):** after CI passes on a push to `main`,
-  `.github/workflows/cd.yml` deploys that commit and checks `/api/health`.
+  `.github/workflows/cd.yml` uploads that commit with `railway up`, then waits
+  until `/api/health` reports that exact commit as `release`.
 - **Enforced:** the repository's `production` environment, which holds the
-  `FLY_API_TOKEN` deploy secret, only allows the `main` branch, so workflows on
-  other branches can't read the token. The workflow also checks it's running for
-  a push to `main` in this repository.
-- **Manual (only if CD is down):** `pnpm deploy:fly`. It refuses unless you're on
-  `main`, with no uncommitted changes, exactly matching `origin/main`. Never run a
-  bare `fly deploy` from a working copy.
+  `RAILWAY_TOKEN` deploy secret, only allows the `main` branch, so workflows on
+  other branches can't read the token.
+- **Manual (only if CD is down):** `pnpm deploy:railway`. It refuses unless
+  you're on a clean `main` that matches `origin/main`. Never run a bare
+  `railway up` from a working copy.
 
-## One-time setup (already done for `cleartube`)
+## One-time setup
 
-```sh
-fly apps create cleartube
-fly volumes create cleartube_data --region iad --size 1 --yes
-fly secrets set YOUTUBE_API_KEY=... ADMIN_EMAILS=you@example.com
-fly tokens create deploy --name github-actions --expiry 8760h   # → FLY_API_TOKEN on the production environment
-```
+1. Create a project with an empty service named `cleartube`, and generate a
+   Railway domain for it (Settings → Networking).
+2. Add a volume to the service mounted at `/data`.
+3. Set the service variables:
 
-The first release then goes out through CD once `fly.toml` is on `main`.
+   | Variable                                     | Value                   |
+   | -------------------------------------------- | ----------------------- |
+   | `APP_ORIGIN`                                 | `https://<your-domain>` |
+   | `CLIENT_IP_HEADER`                           | `x-real-ip` (see below) |
+   | `YOUTUBE_API_KEY`                            | your key                |
+   | `ADMIN_EMAILS`                               | your email              |
+   | `SMTP_URL`, `MAIL_FROM`                      | your SMTP relay         |
+   | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | optional bot check      |
 
-## Secrets
+   `NODE_ENV`, `DATABASE_PATH` and the port come from the Dockerfile; Railway
+   injects `PORT`.
 
-Set with `fly secrets set NAME=value` (never commit them). Non-secret settings are
-in `fly.toml` under `[env]`.
+4. Create a **project token** for the production environment and store it as
+   `RAILWAY_TOKEN` on the GitHub `production` environment, and set the
+   repository variable `PRODUCTION_URL` to `https://<your-domain>`.
 
-| Secret                                       | Needed for                                      |
-| -------------------------------------------- | ----------------------------------------------- |
-| `YOUTUBE_API_KEY`                            | Real Shorts (without it, demo content)          |
-| `ADMIN_EMAILS`                               | Access to `/admin` (verified accounts only)     |
-| `SMTP_URL`, `MAIL_FROM`                      | Verification, password-reset and lockout emails |
-| `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Bot check on sign-up and forgot password        |
+### Client IPs
 
-Without `SMTP_URL`, emails are dropped in production (only their subject is
-logged), so nobody can verify or reset. Without Turnstile, sign-up has no bot check.
+Railway documents `X-Real-IP` as the visitor's address, but not whether a value
+sent by the visitor is overwritten. After the first deploy, check it can't be
+spoofed before relying on it: send 25 requests to
+`/api/auth/passkey/options`, each with a different made-up `X-Real-IP`. If
+Railway overwrites the header, the 21st is rate-limited (429); if none are,
+remove `CLIENT_IP_HEADER` (rate limits then fall back to the socket address).
 
-## Custom domain
+## Volumes and deploys
 
-```sh
-fly certs add cleartube.example.com
-```
-
-Then point DNS at the app as instructed, and set `APP_ORIGIN` in `fly.toml` to the
-new HTTPS URL. Passkeys are bound to the hostname, so passkeys created on
-`cleartube.fly.dev` won't work on the new domain. The Turnstile widget needs the
-new hostname added too.
+Railway mounts volumes as `root`; the container starts as root only to hand
+`/data` to the `node` user, then drops privileges before the app starts
+(`scripts/container-start.sh`). A service with a volume can't run replicas, and
+each deploy has a few seconds of downtime while the old container releases the
+volume.
 
 ## Operations
 
-- Logs: `fly logs` (structured JSON, one line per request).
-- Shell: `fly ssh console`.
-- Backups: Fly snapshots the volume daily and keeps 5 days (first 10 GB free).
-  List them with `fly volumes snapshots list <volume-id>`; restore by creating a
-  new volume from a snapshot (`fly volumes create cleartube_data --snapshot-id <id>`).
+- Logs: Railway dashboard or `railway logs` (JSON, one line per request).
+- Health and release: `curl https://<your-domain>/api/health`.
+- Backups: Railway volume backups (service → Volume → Backups).
