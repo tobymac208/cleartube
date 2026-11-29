@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import { TurnstileVerifier, type BotCheck } from "../auth/turnstile";
@@ -129,6 +130,27 @@ describe("database-backed rate limits", () => {
     await proxied.request("/", spoof("7.7.7.7, 9.9.9.9"));
     expect((await proxied.request("/", spoof("8.8.8.8, 9.9.9.9"))).status).toBe(429);
     expect((await proxied.request("/", spoof("9.9.9.8"))).status).toBe(200);
+  });
+
+  it("with the hop count in fly.toml, visitors get their own limits, not the app's IP", async () => {
+    const flyToml = readFileSync(new URL("../../../../fly.toml", import.meta.url), "utf8");
+    const hops = Number(/TRUST_PROXY_HOPS = "(\d+)"/.exec(flyToml)?.[1]);
+    expect(hops).toBe(2);
+    // Fly: "<visitor>, <this app's own IP>"; a visitor may prepend forged entries.
+    const APP_IP = "66.241.124.236";
+    const fly = (visitor: string, forged?: string) => ({
+      headers: { "x-forwarded-for": [forged, visitor, APP_IP].filter(Boolean).join(", ") },
+    });
+    const { app } = limitedApp(openDb(":memory:"), hops);
+    await app.request("/", fly("203.0.113.7"));
+    await app.request("/", fly("203.0.113.7", "1.2.3.4"));
+    expect((await app.request("/", fly("203.0.113.7", "5.6.7.8"))).status).toBe(429);
+    // A different visitor behind the same app IP has a separate limit.
+    expect((await app.request("/", fly("198.51.100.9"))).status).toBe(200);
+
+    const ip = new Hono();
+    ip.get("/", (c) => c.text(clientIp(c, hops)));
+    expect(await (await ip.request("/", fly("203.0.113.7", "forged"))).text()).toBe("203.0.113.7");
   });
 
   it("clientIp picks the entry the trusted hops point at", async () => {

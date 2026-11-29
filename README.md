@@ -88,10 +88,11 @@ what the API would.
 - **CI** (`.github/workflows/ci.yml`), on every PR and push to `main`: format
   check, lint, typecheck, tests, build, then a Docker build that boots the
   container and checks `/api/health`.
-- **CD** (`.github/workflows/cd.yml`), after CI passes on `main`: publishes
-  `ghcr.io/<owner>/<repo>:latest` and `:<sha>`, calls `DEPLOY_HOOK_URL` (a
-  secret on the `production` environment) if set, then waits for
-  `PRODUCTION_URL/api/health` (a variable) to report healthy.
+- **CD** (`.github/workflows/cd.yml`), only after CI passes on a push to `main`:
+  publishes `ghcr.io/<owner>/<repo>:latest` and `:<sha>`, deploys to Fly.io with
+  `flyctl`, and checks `/api/health`. It needs the `FLY_API_TOKEN` secret on the
+  `production` environment (restricted to `main`); **without it, the deploy step
+  is skipped**. See [docs/DEPLOY.md](docs/DEPLOY.md) for setup.
 
 Run the image with a volume so the database survives restarts:
 
@@ -101,14 +102,20 @@ docker run -p 8080:8080 -v cleartube-data:/data \
   ghcr.io/<owner>/<repo>:latest
 ```
 
-## Before deploying
+## Deploying
+
+ClearTube deploys to Fly.io; see [docs/DEPLOY.md](docs/DEPLOY.md).
+
+### Before deploying
 
 - Set `NODE_ENV=production` (secure cookies, HSTS) and `APP_ORIGIN` to your HTTPS URL.
-- Set `TRUST_PROXY_HOPS` to the number of proxies in front of the app (usually `1`), so
-  rate limits see real visitor IPs. This is only safe if the app's port can be reached
+- Set `TRUST_PROXY_HOPS` to how many `X-Forwarded-For` entries, counted from the right,
+  your platform adds after the visitor's address (`2` on Fly.io, where the last entry is
+  the app's own IP), so rate limits see real visitor IPs. This is only safe if the app's port can be reached
   **exclusively through those proxies**: a client that connects directly can write its
   own `X-Forwarded-For` and pick whatever IP it wants to be rate-limited as. (On Fly.io,
-  public traffic always passes through Fly's proxy.)
+  public traffic always passes through Fly's proxy.) If it's set too low, every visitor
+  shares one IP, and the sign-up limit blocks everyone.
 - Create a Cloudflare Turnstile widget for your domain and set both keys, or sign-up has
   no bot check.
 - Set `SMTP_URL`/`MAIL_FROM`, or password resets and lockout notices won't be delivered.
