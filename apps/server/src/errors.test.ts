@@ -10,10 +10,12 @@ import {
 import { createLogger } from "./logger";
 
 function fakeTracker() {
-  const sent: { url: string; headers: Record<string, string>; items: any[] }[] = [];
+  const sent: { url: string; init: RequestInit; headers: Record<string, string>; items: any[] }[] =
+    [];
   const fetchFn = (async (url: string, init: RequestInit) => {
     sent.push({
       url,
+      init,
       headers: init.headers as Record<string, string>,
       items: String(init.body)
         .split("\n")
@@ -107,8 +109,9 @@ describe("EnvelopeReporter", () => {
     await r.flush();
 
     expect(sent).toHaveLength(1);
-    const [{ url, headers, items }] = sent as [(typeof sent)[0]];
+    const [{ url, init, headers, items }] = sent as [(typeof sent)[0]];
     expect(url).toBe("https://errors.example.com/api/42/envelope/");
+    expect(init.redirect).toBe("error");
     expect(headers["x-sentry-auth"]).toContain("sentry_key=pubkey");
     const [header, item, event] = items;
     expect(header.event_id).toBe(event.event_id);

@@ -200,6 +200,9 @@ export class EnvelopeReporter implements ErrorReporter {
         "x-sentry-auth": `Sentry sentry_version=7, sentry_key=${this.dsn.key}, sentry_client=cleartube/1.0`,
       },
       body: envelope,
+      // A redirect could resend the key and report somewhere unchecked (even
+      // over plain HTTP); trackers don't redirect ingestion, so refuse it.
+      redirect: "error",
       signal: AbortSignal.timeout(5_000),
     })
       .then((res) => {

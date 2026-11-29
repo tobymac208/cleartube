@@ -95,6 +95,7 @@ export function RegisterPage() {
           <input
             type="checkbox"
             name="acceptTerms"
+            aria-required="true"
             aria-invalid={!!errors.acceptTerms}
             aria-describedby={errors.acceptTerms ? "acceptTerms-error" : undefined}
           />{" "}

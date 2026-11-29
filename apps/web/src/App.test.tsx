@@ -137,6 +137,10 @@ describe("register", () => {
       "id",
       "acceptTerms-error",
     );
+    expect(screen.getByRole("checkbox", { name: /I agree/ })).toHaveAttribute(
+      "aria-required",
+      "true",
+    );
     expect(screen.getByRole("checkbox", { name: /I agree/ })).toHaveAccessibleDescription(
       /agree to the Terms/,
     );
