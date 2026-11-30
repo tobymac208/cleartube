@@ -272,8 +272,9 @@ in Phase 9.
 ## Phase 9: Production hardening & scale 🟡
 
 **Done:** a multi-stage Docker image (runs as non-root, healthcheck, SQLite on
-a volume); CD publishes to GHCR only after CI passes on `main`, then calls a
-deploy webhook and verifies `/api/health`; Dependabot.
+a volume); CD publishes to GHCR only after CI passes on `main`, then deploys to
+Railway with `railway up` and waits until `/api/health` reports the deployed
+commit (see [DEPLOY.md](DEPLOY.md)); Dependabot.
 
 **Done (stage 1, operations & moderation):**
 
