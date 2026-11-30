@@ -347,8 +347,20 @@ deploy webhook and verifies `/api/health`; Dependabot.
   (`apps/web/src/errorReporting.test.tsx`, `apps/web/src/legal.test.tsx`), and
   axe scans of `/privacy` and `/terms` in the end-to-end suite.
 
+**Done (stage 5, live on Railway & rename):**
+
+- First production deploy through CD on 29 November 2026, at
+  https://cleartube-production.up.railway.app. The Dockerfile's `VOLUME`
+  instruction was removed because Railway rejects it; the database is on a
+  Railway Volume at `/data`.
+- Renamed from ClearTube to **Melwroll** for YouTube's Branding Guidelines.
+  Internal names that live infrastructure depends on keep `cleartube` (see
+  [YOUTUBE_COMPLIANCE.md](YOUTUBE_COMPLIANCE.md)).
+- The earlier Fly.io deployment was destroyed.
+
 **Next:**
 
+- Set `ERROR_TRACKING_DSN` and `CONTACT_EMAIL` on Railway.
 - Postgres (and Redis for rate limiting) for running more than one instance.
 - A manual screen-reader pass (VoiceOver, NVDA) to complement the automated checks.
 - Before applying for more YouTube quota: complete the API Compliance Audit

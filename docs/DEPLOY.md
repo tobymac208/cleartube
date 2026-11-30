@@ -1,5 +1,8 @@
 # Deploying Melwroll to Railway
 
+**Production:** https://cleartube-production.up.railway.app (live since
+29 November 2026; the URL keeps the app's former name).
+
 One service built from the [`Dockerfile`](../Dockerfile), with a volume at `/data`
 for the SQLite database, on Railway's **Hobby plan ($5/month, $5 of usage
 included)**. Expected usage is about $2–3/month.
@@ -31,7 +34,10 @@ Production runs exactly what's on `main`, nothing else.
 
 1. Create a project with an empty service named `cleartube`, and generate a
    Railway domain for it (Settings → Networking).
-2. Add a volume to the service mounted at `/data`.
+2. Add a volume to the service mounted at `/data`. This is required: without it
+   the database lives inside the container and is wiped on every deploy, while
+   the health check still passes. (The Dockerfile has no `VOLUME` instruction,
+   because Railway rejects it.)
 3. Set the service variables:
 
    | Variable                                     | Value                   |
@@ -42,13 +48,18 @@ Production runs exactly what's on `main`, nothing else.
    | `ADMIN_EMAILS`                               | your email              |
    | `SMTP_URL`, `MAIL_FROM`                      | your SMTP relay         |
    | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | optional bot check      |
+   | `ERROR_TRACKING_DSN`                         | optional, Sentry-style  |
+   | `CONTACT_EMAIL`                              | privacy contact         |
 
    `NODE_ENV`, `DATABASE_PATH` and the port come from the Dockerfile; Railway
    injects `PORT`.
 
 4. Create a **project token** for the production environment and store it as
-   `RAILWAY_TOKEN` on the GitHub `production` environment, and set the
-   repository variable `PRODUCTION_URL` to `https://<your-domain>`.
+   the secret `RAILWAY_TOKEN` on the GitHub `production` environment
+   (Settings → Environments → production). On the same environment, add the
+   variable `PRODUCTION_URL` = `https://<your-domain>` (no trailing slash).
+   Without the token, CD skips the deploy but still shows green; without the
+   URL, the deploy runs but the health wait fails after about 10 minutes.
 
 ### Client IPs
 
