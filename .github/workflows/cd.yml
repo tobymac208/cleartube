@@ -1,8 +1,13 @@
 name: CD
 
-# Deploys only code that is on main: runs after CI passes on a push to main, and
-# the "production" environment (which holds FLY_API_TOKEN) is restricted to the
-# main branch in the repository settings, so other branches can't read the token.
+# Runs only for code that is on main, after CI passes on a push to main. The
+# "production" environment (which holds RAILWAY_TOKEN) is restricted to the main
+# branch in the repository settings, so other branches can't read the token.
+#
+# Deploying is currently OFF: the Railway service was shut down on
+# 1 December 2026. The image is still published to GHCR. To deploy again, set
+# up hosting (docs/DEPLOY.md) and set the repository variable DEPLOY_ENABLED to
+# "true" (Settings → Secrets and variables → Actions → Variables).
 on:
   workflow_run:
     workflows: [CI]
@@ -55,6 +60,8 @@ jobs:
   deploy:
     name: Deploy to Railway
     needs: publish
+    # Off unless DEPLOY_ENABLED is "true" (see the note at the top).
+    if: vars.DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment:

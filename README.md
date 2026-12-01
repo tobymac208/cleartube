@@ -119,10 +119,12 @@ Made for Kids, branding, privacy policy and terms).
   check, lint, typecheck, tests, build, then a Docker build that boots the
   container and checks `/api/health`.
 - **CD** (`.github/workflows/cd.yml`), only after CI passes on a push to `main`:
-  publishes `ghcr.io/<owner>/<repo>:latest` and `:<sha>`, deploys to Railway with
-  `railway up`, and waits until `/api/health` reports that commit. It needs the
-  `RAILWAY_TOKEN` secret on the `production` environment (restricted to `main`);
-  **without it, the deploy step is skipped**. See [docs/DEPLOY.md](docs/DEPLOY.md).
+  publishes `ghcr.io/<owner>/<repo>:latest` and `:<sha>`. Its Railway deploy job
+  is **turned off** (the app isn't deployed right now) and only runs when the
+  repository variable `DEPLOY_ENABLED` is `true`. Then it deploys with
+  `railway up` and waits until `/api/health` reports that commit, using the
+  `RAILWAY_TOKEN` secret on the `production` environment (restricted to `main`).
+  See [docs/DEPLOY.md](docs/DEPLOY.md).
 
 Run the image with a volume so the database survives restarts:
 
@@ -134,7 +136,9 @@ docker run -p 8080:8080 -v cleartube-data:/data \
 
 ## Deploying
 
-Melwroll deploys to Railway, with a hard spending limit; see [docs/DEPLOY.md](docs/DEPLOY.md).
+**Melwroll isn't deployed right now.** It ran on Railway from 29 November to
+1 December 2026; that service was shut down and CD's deploy job is off. To host
+it again, follow [docs/DEPLOY.md](docs/DEPLOY.md).
 
 ### Before deploying
 

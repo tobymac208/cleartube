@@ -37,7 +37,7 @@ run it with a throwaway config that sets
   through `scrub()` in `apps/server/src/errors.ts`.
 - **User-facing name is Melwroll.** Internal names keep `cleartube` on purpose
   and must not be renamed without a migration plan: the `cleartube.db` file,
-  the `cleartube-data` Docker volume, the Railway service `cleartube`, the
+  the `cleartube-data` Docker volume, the Railway service name `cleartube`, the
   `@cleartube/*` packages, the GitHub repo, and the passkey user handle
   `cleartube-user-<id>`.
 - Password rules follow NIST SP 800-63B (see the Phase 2 notes); don't add
@@ -45,12 +45,17 @@ run it with a throwaway config that sets
 
 ## Deploying
 
-Production is Railway: https://cleartube-production.up.railway.app (see
-[docs/DEPLOY.md](docs/DEPLOY.md)). Merging to `main` deploys automatically: CI,
-then CD runs `railway up --service cleartube` and waits for `/api/health` to
-report the new commit. The SQLite database lives on a Railway Volume at `/data`.
-The Dockerfile must not contain `VOLUME` (Railway rejects it). Fly.io is no
-longer used.
+**The app isn't deployed right now.** It ran on Railway from 29 November to
+1 December 2026; the account was cancelled and that service and its data are
+gone. Fly.io was used before that and was destroyed too.
+
+CD still publishes the image to GHCR after CI passes on `main`. Its Railway
+deploy job is off and runs only when the repository variable `DEPLOY_ENABLED`
+is `true`; it then runs `railway up --service cleartube` and waits for
+`/api/health` to report the new commit. See [docs/DEPLOY.md](docs/DEPLOY.md)
+before deploying anywhere again. If Railway is used again, the SQLite database
+needs a Railway Volume at `/data`, and the Dockerfile must not contain `VOLUME`
+(Railway rejects it).
 
 ## Pull requests
 

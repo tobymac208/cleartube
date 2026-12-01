@@ -358,10 +358,14 @@ commit (see [DEPLOY.md](DEPLOY.md)); Dependabot.
   Internal names that live infrastructure depends on keep `cleartube` (see
   [YOUTUBE_COMPLIANCE.md](YOUTUBE_COMPLIANCE.md)).
 - The earlier Fly.io deployment was destroyed.
+- **Taken down on 1 December 2026:** the Railway account was cancelled, and
+  CD's deploy job is off (it runs only when the repository variable
+  `DEPLOY_ENABLED` is `true`). The image is still published to GHCR.
 
 **Next:**
 
-- Set `ERROR_TRACKING_DSN` and `CONTACT_EMAIL` on Railway.
+- Choose hosting before deploying again (see [DEPLOY.md](DEPLOY.md)), then set
+  `ERROR_TRACKING_DSN` and `CONTACT_EMAIL` there.
 - Postgres (and Redis for rate limiting) for running more than one instance.
 - A manual screen-reader pass (VoiceOver, NVDA) to complement the automated checks.
 - Before applying for more YouTube quota: complete the API Compliance Audit
