@@ -9,6 +9,11 @@
 > set the repository variable `DEPLOY_ENABLED` to `true`
 > (Settings → Secrets and variables → Actions → Variables). Until then, CD only
 > publishes the image to GHCR.
+>
+> Setting the variable doesn't deploy anything by itself: CD runs only after CI
+> passes on a push to `main`. For the first deploy, merge or push a new commit
+> to `main`, or re-run the latest CD run on `main` from the Actions tab once the
+> variable is set.
 
 One service built from the [`Dockerfile`](../Dockerfile), with a volume at `/data`
 for the SQLite database, on Railway's **Hobby plan ($5/month, $5 of usage
