@@ -1,7 +1,14 @@
 # Deploying Melwroll to Railway
 
-**Production:** https://cleartube-production.up.railway.app (live since
-29 November 2026; the URL keeps the app's former name).
+> **Not currently deployed.** Melwroll ran on Railway at
+> `cleartube-production.up.railway.app` from 29 November to 1 December 2026,
+> when the Railway account was cancelled. That service, its volume and its data
+> are gone. This guide is kept for deploying again.
+>
+> CD's deploy job is off. To turn it back on after the one-time setup below,
+> set the repository variable `DEPLOY_ENABLED` to `true`
+> (Settings → Secrets and variables → Actions → Variables). Until then, CD only
+> publishes the image to GHCR.
 
 One service built from the [`Dockerfile`](../Dockerfile), with a volume at `/data`
 for the SQLite database, on Railway's **Hobby plan ($5/month, $5 of usage
